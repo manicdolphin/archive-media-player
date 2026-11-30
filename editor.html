@@ -83,6 +83,12 @@ h3{font:700 17px/1.2 Archivo,sans-serif;margin:0 0 8px}
 .modes button b{display:block;font-size:15px}
 .modes button span{font-size:12px;color:var(--mute)}
 .modes button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.fmt-box{margin-bottom:12px;padding-top:10px;border-top:1px solid var(--line)}
+.fmt-box label.lbl{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+.fmt-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.fmt-row button{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:40px;padding:0 12px;font-size:14px;font-weight:600}
+.fmt-row button[aria-pressed=true]{border-color:var(--acc);background:var(--hl);color:var(--acc2)}
+.fmt-row select{background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 10px;font-size:14px;font-weight:600}
 details{border-top:1px solid var(--line);padding-top:10px}
 summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center}
 .tags{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
@@ -103,7 +109,7 @@ summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:
 .sheet .bts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:40;opacity:0;pointer-events:none;transition:.2s;max-width:90vw;text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}
-.busy{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--bg) 85%,transparent);display:none;place-items:center;text-align:center}
+.busy{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--bg) 85%,transparent);display:none;place-items:center;text-align:center;padding:20px}
 .busy.show{display:grid}
 .busy .disc{--s:80px;margin:0 auto 12px;animation:spin 1.4s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
@@ -116,14 +122,14 @@ summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:
 <div class="app">
   <header class="top">
     <a class="ib" id="backLink" href="./" aria-label="Back to player"></a>
-    <div class="t"><h1>Editor</h1><p id="fname">Trim, split, and .cue sheet cutter</p></div>
+    <div class="t"><h1>Editor</h1><p id="fname">Trim, split, convert &amp; .cue sheet cutter</p></div>
     <button class="btn sm" id="pickBtn">Open file</button>
   </header>
 
   <section class="start" id="start">
     <span class="disc" aria-hidden="true"></span>
     <h2 id="stH">Pick a track to edit</h2>
-    <p id="stP">Open a track from the player (⋯ → Edit / split audio), or pick an MP3, FLAC, WAV, or OGG file here. MP3 cuts are lossless frame-accurate; FLAC and other formats export as bit-perfect lossless WAV tracks.</p>
+    <p id="stP">Open a track from the player (⋯ → Edit / split audio), or pick an MP3, FLAC, WAV, or OGG file here. Save as lossless original, or convert directly to MP3 or M4A (AAC).</p>
     <div class="row" id="stRow"><button class="btn acc" data-s="pick">Pick audio file</button></div>
   </section>
 
@@ -167,6 +173,20 @@ summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:
           <button id="mOne" aria-pressed="true"><b>One file</b><span>Kept parts joined together</span></button>
           <button id="mSplit" aria-pressed="false"><b>Separate files</b><span>One file per kept part</span></button>
         </div>
+        <div class="fmt-box">
+          <label class="lbl">Format</label>
+          <div class="fmt-row">
+            <button id="fOrig" aria-pressed="true">Lossless / Original</button>
+            <button id="fMp3" aria-pressed="false">MP3</button>
+            <button id="fM4a" aria-pressed="false">M4A (AAC)</button>
+            <select id="bitrateSel" hidden aria-label="Bitrate">
+              <option value="320">320 kbps</option>
+              <option value="256">256 kbps</option>
+              <option value="192">192 kbps</option>
+              <option value="128">128 kbps</option>
+            </select>
+          </div>
+        </div>
         <details id="tagBox"><summary>Tags</summary>
           <div class="tags">
             <label class="w">Title<input data-t="title"></label>
@@ -180,7 +200,7 @@ summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:
         </details>
         <ul class="names" id="names"></ul>
       </div>
-      <p class="note" id="engineNote">MP3 cuts snap to frame boundaries (about 26 ms apart), so nothing is re-encoded. FLAC and other formats export as bit-perfect lossless 16-bit PCM WAV files.</p>
+      <p class="note" id="engineNote">MP3 cuts snap to frame boundaries (about 26 ms apart), so nothing is re-encoded. FLAC and other formats export as bit-perfect lossless 16-bit PCM WAV files, or convert directly to MP3 or M4A.</p>
     </div>
   </section>
 </div>
@@ -197,7 +217,7 @@ summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:
 <input type="file" id="cueIn" accept=".cue,text/plain" hidden>
 
 <script id="engine">
-/* ---------- MP3 & PCM/FLAC engines ---------- */
+/* ---------- MP3, PCM/FLAC, MP3 Encoder & M4A Muxer ---------- */
 const u32=(b,i)=>(b[i]<<24|b[i+1]<<16|b[i+2]<<8|b[i+3])>>>0;
 const ssr=(b,i)=>(b[i]&127)<<21|(b[i+1]&127)<<14|(b[i+2]&127)<<7|(b[i+3]&127);
 const w32=(b,i,v)=>{b[i]=v>>>24&255;b[i+1]=v>>>16&255;b[i+2]=v>>>8&255;b[i+3]=v&255};
@@ -205,6 +225,7 @@ const ssw=v=>[(v>>21)&127,(v>>14)&127,(v>>7)&127,v&127];
 const GEN='Blues,Classic Rock,Country,Dance,Disco,Funk,Grunge,Hip-Hop,Jazz,Metal,New Age,Oldies,Other,Pop,R&B,Rap,Reggae,Rock,Techno,Industrial,Alternative,Ska,Death Metal,Pranks,Soundtrack,Euro-Techno,Ambient,Trip-Hop,Vocal,Jazz+Funk,Fusion,Trance,Classical,Instrumental,Acid,House,Game,Sound Clip,Gospel,Noise,Alt. Rock,Bass,Soul,Punk,Space,Meditative,Instrumental Pop,Instrumental Rock,Ethnic,Gothic,Darkwave,Techno-Industrial,Electronic,Pop-Folk,Eurodance,Dream,Southern Rock,Comedy,Cult,Gangsta,Top 40,Christian Rap,Pop/Funk,Jungle,Native American,Cabaret,New Wave,Psychedelic,Rave,Showtunes,Trailer,Lo-Fi,Tribal,Acid Punk,Acid Jazz,Polka,Retro,Musical,Rock & Roll,Hard Rock'.split(',');
 const TAGIDS={3:{title:'TIT2',artist:'TPE1',albumArtist:'TPE2',album:'TALB',track:'TRCK',year:'TYER',genre:'TCON'},4:{title:'TIT2',artist:'TPE1',albumArtist:'TPE2',album:'TALB',track:'TRCK',year:'TDRC',genre:'TCON'},2:{title:'TT2',artist:'TP1',albumArtist:'TP2',album:'TAL',track:'TRK',year:'TYE',genre:'TCO'}};
 const TAGKEYS=['title','artist','albumArtist','album','track','year','genre'];
+
 function decText(b,enc){
   let s='';
   try{
@@ -226,7 +247,7 @@ function hdr(b,p){
   return{ver,sr,br,len,spf:ver===3?1152:576,mono:(b[p+3]>>6)===3};
 }
 function parseMp3Source(b){
-  const S={kind:'mp3',ext:'.mp3',bytes:b,tagEnd:0,v:0,frames:[],tags:{},v1:null,xing:null};
+  const S={kind:'mp3',ext:'.mp3',bytes:b,tagEnd:0,v:0,frames:[],tags:{},v1:null,xing:null,ab:null};
   if(b[0]===73&&b[1]===68&&b[2]===51){
     const v=b[3],fl=b[5],size=ssr(b,6);S.v=v;S.tagEnd=Math.min(b.length,10+size+(fl&0x10?10:0));
     let body=b.subarray(10,Math.min(b.length,10+size));
@@ -269,17 +290,16 @@ function parseMp3Source(b){
   return S;
 }
 
-/* Parse Vorbis comments from native FLAC headers */
 function parseFlacTags(b){
   const tags={};
-  if(b.length<42||b[0]!==0x66||b[1]!==0x4C||b[2]!==0x61||b[3]!==0x43)return tags; // 'fLaC'
+  if(b.length<42||b[0]!==0x66||b[1]!==0x4C||b[2]!==0x61||b[3]!==0x43)return tags;
   let p=4;
   while(p+4<=b.length){
     const last=(b[p]&0x80)!==0,type=b[p]&0x7F;
     const len=(b[p+1]<<16)|(b[p+2]<<8)|b[p+3];
     p+=4;
     if(p+len>b.length)break;
-    if(type===4){ // VORBIS_COMMENT
+    if(type===4){
       let q=p;
       const vLen=b[q]|(b[q+1]<<8)|(b[q+2]<<16)|(b[q+3]<<24);q+=4+vLen;
       if(q+4<=p+len){
@@ -312,11 +332,11 @@ function parseFlacTags(b){
 
 function createPcmSource(ab,bytes,fileName){
   const sr=ab.sampleRate,ch=ab.numberOfChannels;
-  const fpt=1/75; // 1 CDDA frame (1/75th second) step resolution for exact CUE alignment
+  const fpt=1/75;
   const n=Math.max(2,Math.round(ab.duration/fpt));
   const tags=/\.flac$/i.test(fileName)?parseFlacTags(bytes):{};
   const bitrate=Math.round(bytes.length*8/ab.duration/1000);
-  return{kind:'pcm',ext:'.wav',ab,sr,ch,fpt,n,dur:ab.duration,bitrate,tags,bytes};
+  return{kind:'pcm',ext:'.wav',ab,sr,ch,fpt,n,dur:ab.duration,bitrate,tags,bytes,v:3,frames:[]};
 }
 
 function textFrame(v,id,s){
@@ -326,10 +346,10 @@ function textFrame(v,id,s){
   return{id,flags:Uint8Array.of(0,0),data:Uint8Array.from(data)};
 }
 function buildTag(S,tags){
-  const v=S.v===4?4:3,ids=TAGIDS[v],managed=new Set([...Object.values(TAGIDS[3]),'TDRC','TYER']);
-  const frames=(S.v===3||S.v===4?S.frames:[]).filter(f=>!managed.has(f.id));
+  const v=(S&&S.v===4)?4:3,ids=TAGIDS[v],managed=new Set([...Object.values(TAGIDS[3]),'TDRC','TYER']);
+  const frames=(S&&(S.v===3||S.v===4)&&S.frames?S.frames:[]).filter(f=>!managed.has(f.id));
   const out=[];
-  for(const k of TAGKEYS)if(tags[k])out.push(textFrame(v,ids[k],String(tags[k])));
+  for(const k of TAGKEYS)if(tags&&tags[k])out.push(textFrame(v,ids[k],String(tags[k])));
   out.push(...frames);
   const parts=[];let size=0;
   for(const f of out){const h=new Uint8Array(10);for(let i=0;i<4;i++)h[i]=f.id.charCodeAt(i);
@@ -351,19 +371,22 @@ function buildXing(S,ranges){
   return x;
 }
 
-/* Build 16-bit lossless PCM WAV with RIFF LIST-INFO metadata */
-function buildWavOutput(S,ranges,tags){
-  const ab=S.ab,sr=S.sr,ch=S.ch;
-  const sampleRanges=ranges.map(([a,b])=>{
+function getSampleRanges(S,ranges){
+  const ab=S.ab,sr=ab.sampleRate;
+  return ranges.map(([a,b])=>{
     const s0=Math.min(ab.length,Math.round(a*S.fpt*sr));
     const s1=Math.min(ab.length,Math.round(b*S.fpt*sr));
     return[s0,Math.max(s0,s1)];
   });
+}
+
+function buildWavOutput(S,ranges,tags){
+  const ab=S.ab,sr=ab.sampleRate,ch=ab.numberOfChannels;
+  const sampleRanges=getSampleRanges(S,ranges);
   let totalSamples=0;
   for(const[s0,s1]of sampleRanges)totalSamples+=(s1-s0);
   const dataBytes=totalSamples*ch*2;
 
-  // Build optional LIST-INFO chunk for WAV metadata
   const infoSub=[];
   if(tags){
     const map={INAM:tags.title,IART:tags.artist,IPRD:tags.album,ICRD:tags.year,IGNR:tags.genre,ITRK:tags.track};
@@ -384,28 +407,27 @@ function buildWavOutput(S,ranges,tags){
   if(infoSub.length){
     const subLen=infoSub.reduce((a,c)=>a+c.length,0);
     infoChunk=new Uint8Array(12+subLen);
-    infoChunk.set([82,73,70,70]); // placeholder overwritten below
     const dv=new DataView(infoChunk.buffer);
-    infoChunk.set([76,73,83,84],0); // 'LIST'
+    infoChunk.set([76,73,83,84],0);
     dv.setUint32(4,4+subLen,true);
-    infoChunk.set([73,78,70,79],8); // 'INFO'
+    infoChunk.set([73,78,70,79],8);
     let off=12;
     for(const c of infoSub){infoChunk.set(c,off);off+=c.length}
   }
 
   const header=new Uint8Array(44);
   const hdv=new DataView(header.buffer);
-  header.set([82,73,70,70],0); // 'RIFF'
+  header.set([82,73,70,70],0);
   hdv.setUint32(4,36+dataBytes+infoChunk.length,true);
-  header.set([87,65,86,69,102,109,116,32],8); // 'WAVEfmt '
-  hdv.setUint32(16,16,true); // PCM chunk size
-  hdv.setUint16(20,1,true); // PCM format = 1
+  header.set([87,65,86,69,102,109,116,32],8);
+  hdv.setUint32(16,16,true);
+  hdv.setUint16(20,1,true);
   hdv.setUint16(22,ch,true);
   hdv.setUint32(24,sr,true);
-  hdv.setUint32(28,sr*ch*2,true); // byte rate
-  hdv.setUint16(32,ch*2,true); // block align
-  hdv.setUint16(34,16,true); // 16-bit
-  header.set([100,97,116,97],36); // 'data'
+  hdv.setUint32(28,sr*ch*2,true);
+  hdv.setUint16(32,ch*2,true);
+  hdv.setUint16(34,16,true);
+  header.set([100,97,116,97],36);
   hdv.setUint32(40,dataBytes,true);
 
   const pcm=new Int16Array(totalSamples*ch);
@@ -425,7 +447,296 @@ function buildWavOutput(S,ranges,tags){
   return new Blob(parts,{type:'audio/wav'});
 }
 
-function buildOutput(S,ranges,tags,keepV1){
+/* ---------- MP3 Conversion (lamejs lazy loader) ---------- */
+let lameReady=null;
+function loadLame(){
+  if(window.lamejs)return Promise.resolve(window.lamejs);
+  if(lameReady)return lameReady;
+  lameReady=new Promise((res,rej)=>{
+    const sc=document.createElement('script');
+    sc.src='https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js';
+    sc.onload=()=>window.lamejs?res(window.lamejs):rej(new Error('lamejs failed to initialize'));
+    sc.onerror=()=>rej(new Error('Could not load MP3 encoder (check connection)'));
+    document.head.appendChild(sc);
+  });
+  return lameReady;
+}
+
+async function encodeMp3Output(S,ranges,tags,kbps,onProg){
+  const lamejs=await loadLame();
+  const ab=S.ab,sr=ab.sampleRate,ch=Math.min(2,ab.numberOfChannels);
+  const sampleRanges=getSampleRanges(S,ranges);
+  let totalSamples=0;
+  for(const[s0,s1]of sampleRanges)totalSamples+=(s1-s0);
+
+  const enc=new lamejs.Mp3Encoder(ch,sr,kbps);
+  const left=new Int16Array(totalSamples);
+  const right=ch>1?new Int16Array(totalSamples):null;
+  const c0=ab.getChannelData(0),c1=ch>1?ab.getChannelData(1):null;
+  let ptr=0;
+  for(const[s0,s1]of sampleRanges){
+    for(let i=s0;i<s1;i++){
+      let v0=c0[i];v0=v0<-1?-1:v0>1?1:v0;left[ptr]=v0<0?v0*0x8000:v0*0x7FFF;
+      if(right){let v1=c1[i];v1=v1<-1?-1:v1>1?1:v1;right[ptr]=v1<0?v1*0x8000:v1*0x7FFF}
+      ptr++;
+    }
+  }
+
+  const mp3Chunks=[];
+  const blockSize=1152*20;
+  for(let i=0;i<totalSamples;i+=blockSize){
+    const lSlice=left.subarray(i,i+blockSize);
+    const buf=ch>1?enc.encodeBuffer(lSlice,right.subarray(i,i+blockSize)):enc.encodeBuffer(lSlice);
+    if(buf.length>0)mp3Chunks.push(buf);
+    if(i%(blockSize*15)===0){
+      onProg&&onProg(Math.round(i/totalSamples*100));
+      await new Promise(r=>setTimeout(r,0));
+    }
+  }
+  const endBuf=enc.flush();
+  if(endBuf.length>0)mp3Chunks.push(endBuf);
+
+  const parts=[];
+  if(tags)parts.push(buildTag(S,tags));
+  parts.push(...mp3Chunks);
+  return new Blob(parts,{type:'audio/mpeg'});
+}
+
+/* ---------- M4A / AAC Conversion (WebCodecs AudioEncoder + ISO-BMFF Muxer) ---------- */
+function box(type,...payloads){
+  let len=8;for(const p of payloads)len+=p.byteLength;
+  const out=new Uint8Array(len),dv=new DataView(out.buffer);
+  dv.setUint32(0,len,false);
+  for(let i=0;i<4;i++)out[4+i]=type.charCodeAt(i);
+  let off=8;
+  for(const p of payloads){out.set(p instanceof Uint8Array?p:new Uint8Array(p),off);off+=p.byteLength}
+  return out;
+}
+function fullBox(type,ver,flags,...payloads){
+  const hdr=new Uint8Array(4);
+  hdr[0]=ver;hdr[1]=(flags>>16)&255;hdr[2]=(flags>>8)&255;hdr[3]=flags&255;
+  return box(type,hdr,...payloads);
+}
+function strBytes(s){return new TextEncoder().encode(s)}
+
+function buildIlst(tags){
+  if(!tags)return null;
+  const items=[];
+  const addText=(atom,val)=>{
+    if(!val)return;
+    const dataPayload=new Uint8Array(8+strBytes(val).length);
+    const dv=new DataView(dataPayload.buffer);
+    dv.setUint32(0,1,false); // UTF-8 type = 1
+    dataPayload.set(strBytes(val),8);
+    items.push(box(atom,box('data',dataPayload)));
+  };
+  addText('\u00A9nam',tags.title);
+  addText('\u00A9ART',tags.artist);
+  addText('aART',tags.albumArtist);
+  addText('\u00A9alb',tags.album);
+  addText('\u00A9day',tags.year);
+  addText('\u00A9gen',tags.genre);
+  if(tags.track){
+    const tr=parseInt(tags.track,10)||0;
+    if(tr>0){
+      const dataPayload=new Uint8Array(16);
+      const dv=new DataView(dataPayload.buffer);
+      dv.setUint32(0,0,false);
+      dv.setUint16(10,tr,false);
+      items.push(box('trkn',box('data',dataPayload)));
+    }
+  }
+  if(!items.length)return null;
+  return box('ilst',...items);
+}
+
+function buildEsds(asc){
+  // Minimal ES_Descriptor for AAC-LC
+  const decConfig=new Uint8Array([
+    0x04, 13+2+asc.length,
+    0x40, // Audio ISO/IEC 14496-3
+    0x15, // AudioStream
+    0x00,0x00,0x00, // bufferSizeDB
+    0x00,0x03,0xE8,0x00, // maxBitrate
+    0x00,0x01,0xF4,0x00, // avgBitrate
+    0x05, asc.length, ...asc
+  ]);
+  const slConfig=new Uint8Array([0x06,0x01,0x02]);
+  const esDesc=new Uint8Array([0x03, 3+decConfig.length+slConfig.length, 0x00,0x01, 0x00, ...decConfig, ...slConfig]);
+  return fullBox('esds',0,0,esDesc);
+}
+
+function getAacAsc(sr,ch){
+  const srMap=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350];
+  let idx=srMap.indexOf(sr);if(idx<0)idx=4;
+  // AudioSpecificConfig: audioObjectType=2 (AAC-LC, 5 bits), samplingFrequencyIndex (4 bits), channelConfiguration (4 bits), 3 zero bits
+  const b0=(2<<3)|(idx>>1);
+  const b1=((idx&1)<<7)|((ch&15)<<3);
+  return new Uint8Array([b0,b1]);
+}
+
+function muxM4a(chunks,durations,sr,ch,tags){
+  const ftyp=box('ftyp',strBytes('M4A '),new Uint8Array([0,0,0,0]),strBytes('M4A mp42isom\0\0\0\0'));
+  const totalDur=durations.reduce((a,b)=>a+b,0);
+  const totalBytes=chunks.reduce((a,c)=>a+c.byteLength,0);
+
+  // Build stts (run-length encoded sample durations)
+  const sttsEntries=[];
+  for(const d of durations){
+    if(sttsEntries.length&&sttsEntries[sttsEntries.length-1][1]===d)sttsEntries[sttsEntries.length-1][0]++;
+    else sttsEntries.push([1,d]);
+  }
+  const sttsBuf=new Uint8Array(4+sttsEntries.length*8);
+  const sttsDv=new DataView(sttsBuf.buffer);
+  sttsDv.setUint32(0,sttsEntries.length,false);
+  sttsEntries.forEach(([cnt,dur],i)=>{sttsDv.setUint32(4+i*8,cnt,false);sttsDv.setUint32(8+i*8,dur,false)});
+  const stts=fullBox('stts',0,0,sttsBuf);
+
+  // stsc: 1 chunk containing all samples
+  const stscBuf=new Uint8Array(16);
+  const stscDv=new DataView(stscBuf.buffer);
+  stscDv.setUint32(0,1,false);
+  stscDv.setUint32(4,1,false);
+  stscDv.setUint32(8,chunks.length,false);
+  stscDv.setUint32(12,1,false);
+  const stsc=fullBox('stsc',0,0,stscBuf);
+
+  // stsz: sample sizes
+  const stszBuf=new Uint8Array(8+chunks.length*4);
+  const stszDv=new DataView(stszBuf.buffer);
+  stszDv.setUint32(4,chunks.length,false);
+  chunks.forEach((c,i)=>stszDv.setUint32(8+i*4,c.byteLength,false));
+  const stsz=fullBox('stsz',0,0,stszBuf);
+
+  // mp4a sample entry
+  const asc=getAacAsc(sr,ch);
+  const mp4aHdr=new Uint8Array(28);
+  const mp4aDv=new DataView(mp4aHdr.buffer);
+  mp4aDv.setUint16(6,1,false); // data_reference_index
+  mp4aDv.setUint16(16,ch,false);
+  mp4aDv.setUint16(18,16,false); // sampleSize
+  mp4aDv.setUint32(24,sr<<16,false);
+  const mp4a=box('mp4a',mp4aHdr,buildEsds(asc));
+  const stsd=fullBox('stsd',0,0,new Uint8Array([0,0,0,1]),mp4a);
+
+  // mvhd & mdhd
+  const mvhdBuf=new Uint8Array(96);
+  const mvhdDv=new DataView(mvhdBuf.buffer);
+  mvhdDv.setUint32(8,sr,false);
+  mvhdDv.setUint32(12,totalDur,false);
+  mvhdDv.setUint32(16,0x00010000,false); // rate 1.0
+  mvhdDv.setUint16(20,0x0100,false); // volume 1.0
+  mvhdDv.setUint32(32,0x00010000,false);
+  mvhdDv.setUint32(48,0x00010000,false);
+  mvhdDv.setUint32(64,0x40000000,false);
+  mvhdDv.setUint32(92,2,false); // next_track_ID
+  const mvhd=fullBox('mvhd',0,0,mvhdBuf);
+
+  const tkhdBuf=new Uint8Array(80);
+  const tkhdDv=new DataView(tkhdBuf.buffer);
+  tkhdDv.setUint32(8,1,false); // track_ID
+  tkhdDv.setUint32(16,totalDur,false);
+  tkhdDv.setUint16(32,0x0100,false); // volume
+  tkhdDv.setUint32(36,0x00010000,false);
+  tkhdDv.setUint32(52,0x00010000,false);
+  tkhdDv.setUint32(68,0x40000000,false);
+  const tkhd=fullBox('tkhd',0,7,tkhdBuf);
+
+  const mdhdBuf=new Uint8Array(20);
+  const mdhdDv=new DataView(mdhdBuf.buffer);
+  mdhdDv.setUint32(8,sr,false);
+  mdhdDv.setUint32(12,totalDur,false);
+  mdhdDv.setUint16(16,0x55C4,false); // 'und'
+  const mdhd=fullBox('mdhd',0,0,mdhdBuf);
+
+  const hdlr=fullBox('hdlr',0,0,new Uint8Array(4),strBytes('soun'),new Uint8Array(12),strBytes('SoundHandler\0'));
+  const smhd=fullBox('smhd',0,0,new Uint8Array(4));
+  const urlBox=fullBox('url ',0,1);
+  const dref=fullBox('dref',0,0,new Uint8Array([0,0,0,1]),urlBox);
+  const dinf=box('dinf',dref);
+
+  const ilst=buildIlst(tags);
+  const metaHdlr=fullBox('hdlr',0,0,new Uint8Array(4),strBytes('mdirappl'),new Uint8Array(9));
+  const udta=ilst?box('udta',fullBox('meta',0,0,metaHdlr,ilst)):null;
+
+  // Placeholder stco to measure exact moov size, then patch mdat offset
+  const makeMoov=mdatOffset=>{
+    const stcoBuf=new Uint8Array(8);
+    const stcoDv=new DataView(stcoBuf.buffer);
+    stcoDv.setUint32(0,1,false);
+    stcoDv.setUint32(4,mdatOffset,false);
+    const stco=fullBox('stco',0,0,stcoBuf);
+    const stbl=box('stbl',stsd,stts,stsc,stsz,stco);
+    const minf=box('minf',smhd,dinf,stbl);
+    const mdia=box('mdia',mdhd,hdlr,minf);
+    const trak=box('trak',tkhd,mdia);
+    return udta?box('moov',mvhd,trak,udta):box('moov',mvhd,trak);
+  };
+
+  const draftMoov=makeMoov(0);
+  const mdatDataOffset=ftyp.byteLength+draftMoov.byteLength+8;
+  const finalMoov=makeMoov(mdatDataOffset);
+
+  const mdatHdr=new Uint8Array(8);
+  new DataView(mdatHdr.buffer).setUint32(0,8+totalBytes,false);
+  mdatHdr.set(strBytes('mdat'),4);
+
+  return new Blob([ftyp,finalMoov,mdatHdr,...chunks],{type:'audio/mp4'});
+}
+
+async function encodeM4aOutput(S,ranges,tags,kbps,onProg){
+  if(!('AudioEncoder'in window))throw new Error('M4A/AAC encoding is not supported in this browser');
+  const ab=S.ab,sr=ab.sampleRate,ch=Math.min(2,ab.numberOfChannels);
+  const sampleRanges=getSampleRanges(S,ranges);
+  let totalSamples=0;
+  for(const[s0,s1]of sampleRanges)totalSamples+=(s1-s0);
+
+  const chunks=[],durations=[];
+  let encoderErr=null;
+  const encoder=new AudioEncoder({
+    output:(chunk)=>{
+      const b=new Uint8Array(chunk.byteLength);
+      chunk.copyTo(b);
+      chunks.push(b);
+      durations.push(1024);
+    },
+    error:(e)=>{encoderErr=e}
+  });
+  encoder.configure({codec:'mp4a.40.2',sampleRate:sr,numberOfChannels:ch,bitrate:kbps*1000});
+
+  const frameLen=1024;
+  const planar=new Float32Array(frameLen*ch);
+  const chans=Array.from({length:ch},(_,c)=>ab.getChannelData(c));
+  let processed=0,timestamp=0;
+
+  for(const[s0,s1]of sampleRanges){
+    for(let pos=s0;pos<s1;pos+=frameLen){
+      if(encoderErr)throw encoderErr;
+      const len=Math.min(frameLen,s1-pos);
+      const buf=len===frameLen?planar:new Float32Array(len*ch);
+      for(let c=0;c<ch;c++){
+        buf.set(chans[c].subarray(pos,pos+len),c*len);
+      }
+      const ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:len,numberOfChannels:ch,timestamp,data:buf});
+      encoder.encode(ad);
+      ad.close();
+      timestamp+=Math.round(len/sr*1e6);
+      processed+=len;
+      if(processed%(frameLen*40)===0){
+        onProg&&onProg(Math.round(processed/totalSamples*100));
+        if(encoder.encodeQueueSize>16)await encoder.flush();
+      }
+    }
+  }
+  await encoder.flush();
+  encoder.close();
+  if(encoderErr)throw encoderErr;
+  return muxM4a(chunks,durations,sr,ch,tags);
+}
+
+async function buildOutput(S,ranges,tags,keepV1,fmt,kbps,onProg){
+  if(fmt==='mp3')return encodeMp3Output(S,ranges,tags,kbps,onProg);
+  if(fmt==='m4a')return encodeM4aOutput(S,ranges,tags,kbps,onProg);
   if(S.kind==='pcm')return buildWavOutput(S,ranges,tags);
   const parts=[];
   if(tags)parts.push(buildTag(S,tags));else if(S.tagEnd)parts.push(S.bytes.subarray(0,S.tagEnd));
@@ -496,7 +807,7 @@ const idb=()=>new Promise(res=>{try{const r=indexedDB.open('archive-player',1);r
 async function kvGet(k){const d=await idb();if(!d)return null;return new Promise(res=>{try{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)}catch(e){res(null)}})}
 
 /* ---------- state ---------- */
-let S=null,peaks=null,markers=[],keep=new Map(),titles=new Map(),cueMeta=new Map(),sel=-1,mode='one',hist=[],origTags={},src={fh:null,dir:null,root:null,name:''};
+let S=null,peaks=null,markers=[],keep=new Map(),titles=new Map(),cueMeta=new Map(),sel=-1,mode='one',outFmt='orig',outKbps=320,hist=[],origTags={},src={fh:null,dir:null,root:null,name:''};
 let view={start:0,span:20},preview=false,stopAt=null;
 const audio=new Audio();let url=null;
 const frameAt=t=>Math.max(0,Math.min(S.n,Math.round(t/S.fpt)));
@@ -533,13 +844,14 @@ async function loadFile(file,meta){
       let mx=0;for(let i=0;i<n;i++)if(pk[i]>mx)mx=pk[i];if(mx>0)for(let i=0;i<n;i++)pk[i]/=mx;
       peaks={pk,rate:ab.sampleRate/per};
       if(!s)s=createPcmSource(ab,bytes,file.name);
+      else s.ab=ab;
     }catch(e){
       peaks=null;
     }finally{try{ac.close()}catch(e){}}
 
     if(!s||s.n<2){busy(false);toast('Couldn’t decode audio from that file');return}
     S=s;Object.assign(src,meta||{fh:null,dir:null,root:null});src.name=file.name;
-    markers=[];keep=new Map();titles=new Map();cueMeta=new Map();sel=-1;hist=[];$('#undoBtn').disabled=true;mode='one';
+    markers=[];keep=new Map();titles=new Map();cueMeta=new Map();sel=-1;hist=[];$('#undoBtn').disabled=true;mode='one';outFmt='orig';
     origTags=Object.assign({},S.tags);
     $$('[data-t]').forEach(i=>{i.value=origTags[i.dataset.t]||''});
     if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(file);audio.src=url;
@@ -549,15 +861,12 @@ async function loadFile(file,meta){
       ?(S.bitrate+' kbps'+(S.xing&&String.fromCharCode(...S.bytes.subarray(S.xing.off+S.xing.xo,S.xing.off+S.xing.xo+4))==='Xing'?' VBR':''))
       :((S.sr/1000)+' kHz · Lossless PCM');
     $('#fname').textContent=file.name+' · '+fmtT(S.dur,1)+' · '+fmtLabel;
-    $('#engineNote').textContent=S.kind==='mp3'
-      ?'Cuts snap to MP3 frame boundaries (about 26 ms apart), so nothing is re-encoded. Tags and cover art are carried over, and the length header is rebuilt so players show the right duration.'
-      :'Lossless FLAC/PCM mode: cuts snap to 1/75s CD frames for exact .cue alignment and export as bit-perfect 16-bit lossless WAV files.';
+    $('#fOrig').textContent=S.kind==='mp3'?'Original MP3 (Lossless)':'Lossless WAV';
 
     $('#start').hidden=true;$('#work').hidden=false;$('#savebar').hidden=false;
     buildZoom();refresh();
     requestAnimationFrame(()=>draw());
 
-    // Auto-detect matching .cue file in the same directory if available
     if(src.dir){
       const cueName=file.name.replace(/\.[^.]+$/,'')+'.cue';
       try{
@@ -591,7 +900,6 @@ function applyCueText(text,cueName){
     cueMeta.set(f,{track:tr.track,artist:tr.artist||parsed.albumArtist||''});
   }
   markers.sort((a,b)=>a-b);
-  // If first track starts after 0:00 (e.g. pre-gap), mark 0..first marker as Cut
   if(parsed.tracks[0].time>0.5){
     const f0=frameAt(parsed.tracks[0].time);
     if(f0>0&&f0<S.n){
@@ -613,6 +921,25 @@ $('#cueIn').addEventListener('change',async e=>{
   if(f)applyCueText(await f.text(),f.name);
   e.target.value='';
 });
+
+/* ---------- format controls ---------- */
+function setFormat(fmt){
+  if(fmt!=='orig'&&(!S||!S.ab)){toast('Audio buffer unavailable for re-encoding this file');return}
+  outFmt=fmt;
+  const brSel=$('#bitrateSel');
+  if(fmt==='orig'){brSel.hidden=true}
+  else{
+    brSel.hidden=false;
+    const opts=fmt==='mp3'?['320','256','192','128']:['256','192','128'];
+    if(!opts.includes(String(outKbps)))outKbps=+opts[0];
+    brSel.innerHTML=opts.map(v=>`<option value="${v}"${+v===outKbps?' selected':''}>${v} kbps</option>`).join('');
+  }
+  refresh();
+}
+$('#fOrig').addEventListener('click',()=>setFormat('orig'));
+$('#fMp3').addEventListener('click',()=>setFormat('mp3'));
+$('#fM4a').addEventListener('click',()=>setFormat('m4a'));
+$('#bitrateSel').addEventListener('change',e=>{outKbps=+e.target.value;refresh()});
 
 /* ---------- drawing ---------- */
 const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
@@ -704,11 +1031,13 @@ function refresh(){
     <button class="ib" data-act="play" aria-label="Play part ${k+1}">${ic('play2')}</button>${multi?`<button class="sw${s.keep?'':' on'}" data-act="keep">${s.keep?'Remove':'Restore'}</button>`:'<span></span>'}
     ${mode==='split'&&s.keep&&multi?`<input data-act="title" placeholder="Title for this part" value="${esc(titles.get(s.a)||'')}" aria-label="Title for part ${k+1}">`:''}</div>`).join('');
   $('#mOne').setAttribute('aria-pressed',mode==='one');$('#mSplit').setAttribute('aria-pressed',mode==='split');
+  $('#fOrig').setAttribute('aria-pressed',outFmt==='orig');$('#fMp3').setAttribute('aria-pressed',outFmt==='mp3');$('#fM4a').setAttribute('aria-pressed',outFmt==='m4a');
   const outs=plan();
   $('#names').innerHTML=outs.length?outs.map(o=>`<li><b>${esc(o.name)}</b> · ${fmtT(o.dur,1)}</li>`).join(''):'<li>Nothing is kept — mark at least one part as Keep.</li>';
   const kept=segs.filter(s=>s.keep),cut=segs.length-kept.length;
-  $('#saveInfo').textContent=!markers.length?'Add markers or load a .cue sheet':outs.length+(outs.length===1?' file':' files')+(cut?' · '+cut+' part'+(cut>1?'s':'')+' removed':'');
-  $('#replaceBtn').hidden=!(src.fh&&src.fh.createWritable&&S.kind==='mp3')||mode==='split';
+  const canSave=markers.length||outFmt!=='orig'||tagsChanged(curTags());
+  $('#saveInfo').textContent=!canSave?'Add markers, change format, or edit tags':outs.length+(outs.length===1?' file':' files')+(cut?' · '+cut+' part'+(cut>1?'s':'')+' removed':'');
+  $('#replaceBtn').hidden=!(src.fh&&src.fh.createWritable&&S.kind==='mp3'&&outFmt==='orig')||mode==='split';
   $('#saveBtn').textContent=outs.length>1?'Save '+outs.length+' new files':'Save new file';
   draw();
 }
@@ -727,13 +1056,16 @@ function curTags(){const t={};$$('[data-t]').forEach(i=>{t[i.dataset.t]=i.value.
 const tagsChanged=t=>TAGKEYS.some(k=>(t[k]||'')!==(origTags[k]||''));
 function plan(){
   if(!S)return[];
-  const segs=segments().filter(s=>s.keep),base=src.name.replace(/\.[^.]+$/,''),ext=S.ext,tags=curTags();
+  const segs=segments().filter(s=>s.keep),base=src.name.replace(/\.[^.]+$/,''),tags=curTags();
+  const ext=outFmt==='mp3'?'.mp3':outFmt==='m4a'?'.m4a':S.ext;
   if(!segs.length)return[];
   if(mode==='one'||segs.length===1){
     const ranges=segs.map(s=>[s.a,s.b]);
     const cm=cueMeta.get(segs[0].a);
     const mergedTags=cm?Object.assign({},tags,{title:titles.get(segs[0].a)||tags.title,track:cm.track||tags.track,artist:cm.artist||tags.artist}):tags;
-    return[{ranges,dur:segs.reduce((a,s)=>a+s.t1-s.t0,0),name:base+' (edited)'+ext,tags:(tagsChanged(mergedTags)||S.kind==='pcm')?mergedTags:null,v1:!tagsChanged(mergedTags)}];
+    const suffix=(markers.length||outFmt==='orig')?' (edited)':'';
+    const needTags=tagsChanged(mergedTags)||S.kind==='pcm'||outFmt!=='orig';
+    return[{ranges,dur:segs.reduce((a,s)=>a+s.t1-s.t0,0),name:cleanName(base+suffix)+ext,tags:needTags?mergedTags:null,v1:!tagsChanged(mergedTags)}];
   }
   return segs.map((s,k)=>{
     const tt=(titles.get(s.a)||'').trim();
@@ -754,25 +1086,45 @@ async function freeName(dir,name){
 }
 async function ensureWrite(h){if(!h||!h.queryPermission)return false;let p=await h.queryPermission({mode:'readwrite'});if(p!=='granted')p=await h.requestPermission({mode:'readwrite'});return p==='granted'}
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
+
 $('#saveBtn').addEventListener('click',async()=>{
   const outs=plan();if(!outs.length)return toast('Nothing to save — keep at least one part');
-  if(!markers.length&&!outs[0].tags)return toast('Add a marker or change a tag first');
+  if(!markers.length&&!outs[0].tags&&outFmt==='orig')return toast('Add a marker, choose a format, or edit a tag first');
   const canDir=src.dir&&src.root&&await ensureWrite(src.root).catch(()=>false);
-  busy(true,'Saving…');const saved=[];
+  busy(true,'Preparing…');const saved=[];
   try{
-    for(const o of outs){const blob=buildOutput(S,o.ranges,o.tags,o.v1);
-      if(canDir){const n=await freeName(src.dir,o.name);const h=await src.dir.getFileHandle(n,{create:true});const w=await h.createWritable();await w.write(blob);await w.close();saved.push(n)}
-      else{download(blob,o.name);saved.push(o.name)}}
+    for(let idx=0;idx<outs.length;idx++){
+      const o=outs[idx];
+      const prefix=outs.length>1?`(${idx+1}/${outs.length}) `:'';
+      const label=outFmt==='orig'?`${prefix}Saving ${o.name}…`:`${prefix}Encoding ${o.name}…`;
+      busy(true,label);
+      const blob=await buildOutput(S,o.ranges,o.tags,o.v1,outFmt,outKbps,pct=>{
+        busy(true,`${label} ${pct}%`);
+      });
+      if(canDir){
+        const n=await freeName(src.dir,o.name);
+        const h=await src.dir.getFileHandle(n,{create:true});
+        const w=await h.createWritable();
+        await w.write(blob);
+        await w.close();
+        saved.push(n);
+      }else{
+        download(blob,o.name);
+        saved.push(o.name);
+      }
+    }
     busy(false);
     openSheet(`<h2>${canDir?'Saved':'Downloaded'}</h2><p>${saved.map(esc).join('<br>')}</p><p>${canDir?'They’re in the same folder as the original. The player picks them up next time you check for changes.':'They’re in your Downloads folder. Move them into your archive when you’re happy with them.'}</p><div class="bts"><button class="btn" data-a="stay">Keep editing</button><a class="btn acc" href="./">Back to player</a></div>`,{stay:()=>{}});
   }catch(e){busy(false);console.error(e);toast('Saving failed: '+(e.message||e.name))}
 });
+
 $('#replaceBtn').addEventListener('click',()=>{
   const outs=plan();if(outs.length!==1)return toast('Replace works when saving as one file');
   if(!markers.length&&!outs[0].tags)return toast('Nothing has changed yet');
   openSheet(`<h2>Replace the original?</h2><p>${esc(src.name)} will be overwritten with the edited version (${fmtT(outs[0].dur,1)}). This can’t be undone, so keep a backup if you’re unsure.</p><div class="bts"><button class="btn" data-a="no">Cancel</button><button class="btn acc" data-a="yes">Replace</button></div>`,{no:()=>{},yes:async()=>{
     try{if(!await ensureWrite(src.fh))return toast('Permission to change the file was refused');busy(true,'Saving…');
-      const blob=buildOutput(S,outs[0].ranges,outs[0].tags,outs[0].v1);const w=await src.fh.createWritable();await w.write(blob);await w.close();busy(false);
+      const blob=await buildOutput(S,outs[0].ranges,outs[0].tags,outs[0].v1,'orig',320);
+      const w=await src.fh.createWritable();await w.write(blob);await w.close();busy(false);
       toast('Original replaced');const f=await src.fh.getFile();loadFile(f,{fh:src.fh,dir:src.dir,root:src.root});
     }catch(e){busy(false);console.error(e);toast('Saving failed: '+(e.message||e.name))}}});
 });
