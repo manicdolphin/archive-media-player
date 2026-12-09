@@ -71,10 +71,22 @@ h3{font:700 17px/1.2 Archivo,sans-serif;margin:0 0 10px}
 .fld{display:flex;flex-direction:column;gap:4px}
 .fld.w{grid-column:1/-1}
 .fld-hd{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--mute);font-weight:600}
-.fld input,.fld textarea{min-height:42px;border:1px solid var(--line);border-radius:10px;padding:8px 11px;background:var(--bg);font-size:16px;color:var(--ink);width:100%}
+.fld input,.fld textarea,.sel{min-height:42px;border:1px solid var(--line);border-radius:10px;padding:8px 11px;background:var(--bg);font-size:16px;color:var(--ink);width:100%}
 .fld textarea{min-height:68px;resize:vertical}
 .apply-all{border:0;background:none;color:var(--acc2);font-size:12px;font-weight:600;padding:0}
 .batch-tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+
+/* Rename card */
+.ren-row{display:flex;gap:6px;align-items:center}
+.ren-row input{flex:1;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:8px 11px;background:var(--bg);font-size:15px;color:var(--ink)}
+.tokens{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}
+.tok{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:4px 9px;font-size:12px;font-weight:600;color:var(--ink)}
+.tok:active{background:var(--hl)}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.pchip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--hl);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600}
+.pchip button{border:0;background:none;padding:0 2px;font-size:14px;color:var(--mute);line-height:1}
+.ren-prev{font-size:13px;color:var(--mute);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 11px;margin:8px 0;overflow-wrap:anywhere}
+.ren-prev b{color:var(--ink)}
 
 .savebar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px max(3vw,14px) max(10px,env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:flex-end;align-items:center;z-index:5}
 .savebar p{flex:1;margin:0;font-size:13px;color:var(--mute)}
@@ -98,7 +110,7 @@ h3{font:700 17px/1.2 Archivo,sans-serif;margin:0 0 10px}
 <div class="app">
   <header class="top">
     <a class="ib" id="backLink" href="./" aria-label="Back to player"></a>
-    <div class="t"><h1>Tag Editor</h1><p id="subTitle">Edit ID3v2 tags, cover art &amp; lookup metadata</p></div>
+    <div class="t"><h1>Tag Editor</h1><p id="subTitle">Edit ID3v2 tags, cover art &amp; rename files</p></div>
     <div class="top-acts">
       <button class="btn sm" id="dirBtn">Pick folder</button>
       <button class="btn sm" id="pickBtn">MP3(s)</button>
@@ -108,7 +120,7 @@ h3{font:700 17px/1.2 Archivo,sans-serif;margin:0 0 10px}
   <section class="start" id="start">
     <span class="disc" aria-hidden="true"></span>
     <h2 id="stH">Edit MP3 Tags</h2>
-    <p id="stP">Open an entire album folder in one tap for batch tagging, or select individual MP3s. Edits write directly to the ID3v2 header in place and add or update tracks straight into your player library.</p>
+    <p id="stP">Open an entire album folder in one tap for batch tagging &amp; file renaming, or select individual MP3s. Changes sync straight to your player library in real time.</p>
     <div class="row" id="stRow">
       <button class="btn acc" data-s="dir">Pick album folder</button>
       <button class="btn" data-s="pick">Pick MP3 file(s)</button>
@@ -158,6 +170,30 @@ h3{font:700 17px/1.2 Archivo,sans-serif;margin:0 0 10px}
       <div class="batch-tools" id="batchTools" hidden>
         <button class="btn sm" id="autoNumBtn">Auto-number tracks (1/N)</button>
         <button class="btn sm" id="clearComBtn">Clear all comments</button>
+      </div>
+    </div>
+
+    <div class="card" id="renameCard">
+      <h3>Rename File(s) from Tags</h3>
+      <div class="ren-row">
+        <input id="renPattern" placeholder="{track} - {artist} - {title}" aria-label="Rename pattern">
+        <button class="btn sm" id="savePresetBtn" type="button">Save rule</button>
+      </div>
+      <div class="tokens" id="tokenBar">
+        <button type="button" class="tok" data-tok="{track}">+ Track (01)</button>
+        <button type="button" class="tok" data-tok="{track1}">+ Track (1)</button>
+        <button type="button" class="tok" data-tok="{disc}">+ Disc</button>
+        <button type="button" class="tok" data-tok="{artist}">+ Artist</button>
+        <button type="button" class="tok" data-tok="{albumArtist}">+ Album Artist</button>
+        <button type="button" class="tok" data-tok="{album}">+ Album</button>
+        <button type="button" class="tok" data-tok="{title}">+ Title</button>
+        <button type="button" class="tok" data-tok="{year}">+ Year</button>
+      </div>
+      <div class="presets" id="presetBar"></div>
+      <div class="ren-prev" id="renPreview">Preview: <b>—</b></div>
+      <div class="cov-btns">
+        <button class="btn sm" id="renOneBtn" type="button">Rename this file</button>
+        <button class="btn sm acc" id="renAllBtn" type="button" hidden>Rename all files</button>
       </div>
     </div>
   </section>
@@ -268,7 +304,6 @@ function parseMp3ForTags(b,name){
   return item;
 }
 
-/* Extract duration, bitrate, and sample rate from MP3 audio payload for new library entries */
 function probeMp3Audio(b,audioStart){
   const m={};
   const end=Math.min(b.length-4,audioStart+16384);
@@ -376,51 +411,83 @@ function closeSheet(){sheet.classList.remove('show');scrim.classList.remove('sho
 scrim.addEventListener('click',closeSheet);
 sheet.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const fn=sheetActs[b.dataset.a];closeSheet();if(fn)fn()});
 
-/* ---------- Shared IndexedDB Sync with Archive Player ---------- */
+/* ---------- Live Sync Channel + Shared IndexedDB ---------- */
+const syncChan=('BroadcastChannel'in window)?new BroadcastChannel('archive-sync'):null;
+function notifyPlayer(records,deletedIds=[]){
+  const payload={type:'library-update',records,deletedIds,ts:Date.now()};
+  if(syncChan)try{syncChan.postMessage(payload)}catch(e){}
+  try{localStorage.setItem('archive-sync-ping',JSON.stringify(payload))}catch(e){}
+}
+
 const idb=()=>new Promise(res=>{try{const r=indexedDB.open('archive-player',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('tracks',{keyPath:'id'});d.createObjectStore('kv')};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
 async function kvGet(k){const d=await idb();if(!d)return null;return new Promise(res=>{try{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)}catch(e){res(null)}})}
 
-/* Resolve exact relative path against the player's saved root music handle (e.g. "Music/80s/ABC/01.mp3") */
-async function resolveLibraryId(fh,dir,knownRoot){
+async function resolveLibraryId(fh,dir,knownRoot,fallbackName){
+  const root=knownRoot||await kvGet('dir');
   try{
-    const root=knownRoot||await kvGet('dir');
-    if(!root||!root.resolve)return null;
-    if(fh){
-      const rel=await root.resolve(fh);
-      if(rel&&rel.length)return root.name+'/'+rel.join('/');
-    }
-    if(dir&&fh){
-      const relDir=await root.resolve(dir);
-      if(relDir)return root.name+(relDir.length?'/'+relDir.join('/'):'')+'/'+fh.name;
+    if(root&&root.resolve){
+      if(fh){
+        const rel=await root.resolve(fh);
+        if(rel&&rel.length)return root.name+'/'+rel.join('/');
+      }
+      if(dir&&fallbackName){
+        const relDir=await root.resolve(dir);
+        if(relDir)return root.name+(relDir.length?'/'+relDir.join('/'):'')+'/'+fallbackName;
+      }
     }
   }catch(e){}
+  if(root&&root.name&&dir&&dir.name&&fallbackName){
+    const d=await idb();
+    if(d){
+      const existingFolder=await new Promise(res=>{
+        try{
+          const q=d.transaction('tracks').objectStore('tracks').getAll();
+          q.onsuccess=()=>{
+            const all=q.result||[];
+            const hit=all.find(x=>x.folder&&(x.folder.endsWith('/'+dir.name)||x.folder===root.name+'/'+dir.name));
+            res(hit?hit.folder:null);
+          };
+          q.onerror=()=>res(null);
+        }catch(e){res(null)}
+      });
+      if(existingFolder)return `${existingFolder}/${fallbackName}`;
+      if(dir.name!==root.name)return `${root.name}/${dir.name}/${fallbackName}`;
+      return `${root.name}/${fallbackName}`;
+    }
+  }
   return null;
 }
 
-async function syncTrackToLibrary(item,freshFile,freshParsed){
-  const d=await idb();if(!d)return{mode:'none'};
-  if(!item.libId&&item.fh){
-    item.libId=await resolveLibraryId(item.fh,item.dir,item.root);
+async function syncTrackToLibrary(item,freshFile,freshParsed,oldLibId=null){
+  const d=await idb();if(!d)return{mode:'none',rec:null};
+  if(!item.libId){
+    item.libId=await resolveLibraryId(item.fh,item.dir,item.root,item.name);
   }
   return new Promise(res=>{
     try{
       const t=d.transaction('tracks','readwrite');
       const store=t.objectStore('tracks');
-      const req=item.libId?store.get(item.libId):store.getAll();
-      let outcome={mode:'none'};
+      const lookupKey=oldLibId||item.libId;
+      const req=lookupKey?store.get(lookupKey):store.getAll();
+      let outcome={mode:'none',rec:null,deletedId:null};
       req.onsuccess=()=>{
         let rec=null;
-        if(item.libId){
+        if(lookupKey){
           rec=req.result||null;
         }else{
-          // Only fall back to filename matching if there is a single unambiguous match
           const all=req.result||[];
           const matches=all.filter(x=>x.id.endsWith('/'+item.name)||x.id===item.name);
           if(matches.length===1)rec=matches[0];
         }
 
         if(rec){
-          // Update existing library record in place
+          if(oldLibId&&item.libId&&oldLibId!==item.libId){
+            store.delete(oldLibId);
+            outcome.deletedId=oldLibId;
+            rec.id=item.libId;
+            rec.path=item.libId;
+            rec.folder=item.libId.split('/').slice(0,-1).join('/');
+          }
           if(item.tags.title)rec.title=item.tags.title;
           rec.artist=item.tags.artist||'';
           rec.albumArtist=item.tags.albumArtist||'';
@@ -433,9 +500,9 @@ async function syncTrackToLibrary(item,freshFile,freshParsed){
           rec.mtime=freshFile.lastModified;
           delete rec.apic;delete rec.apicLen;delete rec.apicV;
           store.put(rec);
-          outcome={mode:'updated',id:rec.id};
+          outcome.mode='updated';
+          outcome.rec=rec;
         }else if(item.libId){
-          // Brand-new track/album inside the player's music folder -> insert directly into IndexedDB!
           const parts=item.libId.split('/');
           const folder=parts.slice(0,-1).join('/');
           const stem=item.name.replace(/\.[^.]+$/,'').replace(/^\d{1,3}[\s.\-_]+/,'');
@@ -456,14 +523,167 @@ async function syncTrackToLibrary(item,freshFile,freshParsed){
             mtime:freshFile.lastModified
           },audioMeta);
           store.put(newRec);
-          outcome={mode:'inserted',id:item.libId};
+          outcome.mode='inserted';
+          outcome.rec=newRec;
         }
       };
       t.oncomplete=()=>res(outcome);
-      t.onerror=t.onabort=()=>res({mode:'none'});
-    }catch(e){res({mode:'none'})}
+      t.onerror=t.onabort=()=>res({mode:'none',rec:null});
+    }catch(e){res({mode:'none',rec:null})}
   });
 }
+
+/* ---------- Custom Rename Presets (Saved Locally) ---------- */
+const DEFAULT_PRESETS=[
+  '{track} - {artist} - {title}',
+  '{track} - {title}',
+  '{artist} - {title}',
+  '{disc}-{track} - {title}'
+];
+let customPresets=[];
+try{
+  const saved=JSON.parse(localStorage.getItem('tagger-rename-presets')||'null');
+  customPresets=Array.isArray(saved)&&saved.length?saved:DEFAULT_PRESETS.slice();
+}catch(e){customPresets=DEFAULT_PRESETS.slice()}
+
+function savePresets(){
+  try{localStorage.setItem('tagger-rename-presets',JSON.stringify(customPresets))}catch(e){}
+}
+
+function renderPresets(){
+  const bar=$('#presetBar');
+  bar.innerHTML=customPresets.map((p,i)=>`<span class="pchip"><span data-usep="${i}" style="cursor:pointer">${esc(p)}</span><button type="button" data-delp="${i}" aria-label="Remove rule">×</button></span>`).join('');
+}
+
+function sanitizeFilename(s){
+  return s.replace(/[\\/:*?"<>|]/g,'-').replace(/\s+/g,' ').trim();
+}
+
+function formatFilename(item,pattern){
+  const rawTrack=(item.tags.track||'').split('/')[0].replace(/\D/g,'');
+  const trackPad=rawTrack?rawTrack.padStart(2,'0'):'';
+  const trackPlain=rawTrack?String(parseInt(rawTrack,10)):'';
+  const disc=(item.tags.disc||'').split('/')[0].replace(/\D/g,'');
+  const title=(item.tags.title||item.name.replace(/\.[^.]+$/,'')).trim();
+  const artist=(item.tags.artist||item.tags.albumArtist||'').trim();
+  const albumArtist=(item.tags.albumArtist||item.tags.artist||'').trim();
+  const album=(item.tags.album||'').trim();
+  const year=(item.tags.year||'').trim().slice(0,4);
+
+  let out=pattern
+    .replace(/\{track\}/gi,trackPad)
+    .replace(/\{track1\}/gi,trackPlain)
+    .replace(/\{disc\}/gi,disc)
+    .replace(/\{artist\}/gi,artist)
+    .replace(/\{albumartist\}/gi,albumArtist)
+    .replace(/\{album\}/gi,album)
+    .replace(/\{title\}/gi,title)
+    .replace(/\{year\}/gi,year);
+
+  out=out.replace(/^[\s\-_.]+/,'').replace(/\s+-\s+-\s+/g,' - ').replace(/[\s\-_.]+$/,'');
+  out=sanitizeFilename(out)||item.name.replace(/\.[^.]+$/,'');
+  if(!/\.mp3$/i.test(out))out+='.mp3';
+  return out;
+}
+
+function updateRenamePreview(){
+  const cur=items[curIdx];
+  const pat=$('#renPattern').value.trim()||'{track} - {artist} - {title}';
+  try{localStorage.setItem('tagger-last-pattern',pat)}catch(e){}
+  if(!cur){$('#renPreview').innerHTML='Preview: <b>—</b>';return}
+  const nextName=formatFilename(cur,pat);
+  $('#renPreview').innerHTML=`Preview: <b>${esc(nextName)}</b>`;
+}
+
+$('#renPattern').value=(()=>{try{return localStorage.getItem('tagger-last-pattern')||customPresets[0]}catch(e){return customPresets[0]}})();
+renderPresets();
+
+$('#renPattern').addEventListener('input',updateRenamePreview);
+$('#tokenBar').addEventListener('click',e=>{
+  const b=e.target.closest('[data-tok]');if(!b)return;
+  const inp=$('#renPattern');
+  const pos=inp.selectionStart??inp.value.length;
+  const val=inp.value;
+  inp.value=val.slice(0,pos)+b.dataset.tok+val.slice(pos);
+  inp.focus();
+  updateRenamePreview();
+});
+$('#savePresetBtn').addEventListener('click',()=>{
+  const pat=$('#renPattern').value.trim();
+  if(!pat)return toast('Enter a naming pattern first');
+  if(!customPresets.includes(pat)){
+    customPresets.unshift(pat);
+    savePresets();
+    renderPresets();
+    toast('Saved custom naming rule');
+  }else toast('Rule already saved');
+});
+$('#presetBar').addEventListener('click',e=>{
+  const use=e.target.closest('[data-usep]');
+  if(use){$('#renPattern').value=customPresets[+use.dataset.usep];updateRenamePreview();return}
+  const del=e.target.closest('[data-delp]');
+  if(del){customPresets.splice(+del.dataset.delp,1);savePresets();renderPresets();toast('Removed rule')}
+});
+
+async function renameItems(targetList){
+  const pat=$('#renPattern').value.trim()||'{track} - {artist} - {title}';
+  const workable=targetList.filter(it=>it.fh&&(it.fh.move||(it.dir&&it.dir.removeEntry)));
+  if(!workable.length)return toast('Open via Pick folder or from the player to rename files in place');
+
+  busy(true,'Renaming file(s)…');
+  let renamed=0;
+  const updatedRecs=[],deletedIds=[];
+  try{
+    for(const it of workable){
+      const newName=formatFilename(it,pat);
+      if(newName===it.name)continue;
+      const oldName=it.name;
+      const oldLibId=it.libId;
+      let newFh=null;
+
+      if(it.fh.move){
+        let p=await it.fh.queryPermission({mode:'readwrite'});
+        if(p!=='granted')p=await it.fh.requestPermission({mode:'readwrite'});
+        if(p!=='granted')throw new Error('Write permission refused for '+oldName);
+        await it.fh.move(newName);
+        newFh=it.fh;
+      }else if(it.dir){
+        let p=await it.dir.queryPermission({mode:'readwrite'});
+        if(p!=='granted')p=await it.dir.requestPermission({mode:'readwrite'});
+        if(p!=='granted')throw new Error('Folder write permission refused');
+        const blob=it.dirty?buildTaggedMp3(it):new Blob([it.bytes],{type:'audio/mpeg'});
+        newFh=await it.dir.getFileHandle(newName,{create:true});
+        const w=await newFh.createWritable();
+        await w.write(blob);
+        await w.close();
+        await it.dir.removeEntry(oldName);
+      }
+
+      const freshFile=await newFh.getFile();
+      const parsed=parseMp3ForTags(new Uint8Array(await freshFile.arrayBuffer()),newName);
+      parsed.fh=newFh;
+      parsed.dir=it.dir;
+      parsed.root=it.root;
+      parsed.libId=oldLibId?oldLibId.replace(/[^/]+$/,newName):await resolveLibraryId(newFh,it.dir,it.root,newName);
+      const syncRes=await syncTrackToLibrary(parsed,freshFile,parsed,oldLibId);
+      if(syncRes.deletedId)deletedIds.push(syncRes.deletedId);
+      if(syncRes.rec)updatedRecs.push(syncRes.rec);
+      items[items.indexOf(it)]=parsed;
+      renamed++;
+    }
+    if(updatedRecs.length||deletedIds.length)notifyPlayer(updatedRecs,deletedIds);
+    busy(false);
+    renderAll();
+    toast(renamed?`Renamed ${renamed} file${renamed>1?'s':''} & updated library`:'Filenames already match pattern');
+  }catch(e){
+    busy(false);
+    renderAll();
+    toast('Rename failed: '+(e.message||e.name));
+  }
+}
+
+$('#renOneBtn').addEventListener('click',()=>renameItems([items[curIdx]]));
+$('#renAllBtn').addEventListener('click',()=>renameItems(items.slice()));
 
 /* ---------- App State ---------- */
 let items=[],curIdx=0,covUrl=null;
@@ -480,12 +700,15 @@ function renderAll(){
   $$('.apply-all').forEach(b=>b.hidden=!multi);
   $('#covAllBtn').hidden=!multi;
   $('#batchTools').hidden=!multi;
+  $('#renAllBtn').hidden=!multi;
+  $('#renAllBtn').textContent=`Rename all ${items.length} files`;
 
   const cur=items[curIdx];
   $('#fileHeading').textContent=cur.name;
   $('#subTitle').textContent=multi?`File ${curIdx+1} of ${items.length} · ${cur.name}`:cur.name;
   $$('[data-k]').forEach(el=>{el.value=cur.tags[el.dataset.k]||''});
   $('#lookupResults').hidden=true;$('#lookupResults').innerHTML='';
+  updateRenamePreview();
 
   if(covUrl){URL.revokeObjectURL(covUrl);covUrl=null}
   const cbox=$('#covBox');
@@ -523,6 +746,7 @@ $$('[data-k]').forEach(el=>{
     const dirtyCount=items.filter(x=>x.dirty).length;
     $('#saveInfo').textContent=`${dirtyCount} file${dirtyCount>1?'s':''} modified`;
     $('#saveInPlaceBtn').textContent=dirtyCount>1?`Save ${dirtyCount} files`:'Save changes';
+    updateRenamePreview();
   });
 });
 
@@ -754,7 +978,7 @@ $('#lookupResults').addEventListener('click',async e=>{
   toast(`Applied matched tags (${c.source==='mb'?'MusicBrainz':'iTunes'})`);
 });
 
-/* ---------- Saving (Batch Permission-Safe + Instant Library DB Insert/Update) ---------- */
+/* ---------- Saving (Batch Permission-Safe + Live Broadcast Sync) ---------- */
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
 
 async function saveBatch(totalSavedSoFar=0,totalInsertedSoFar=0){
@@ -791,6 +1015,7 @@ async function saveBatch(totalSavedSoFar=0,totalInsertedSoFar=0){
   }
 
   let savedNow=0,insertedNow=0;
+  const syncedRecords=[];
   if(readyToWrite.length){
     busy(true,`Writing tags (${totalSavedSoFar+1}–${totalSavedSoFar+readyToWrite.length})…`);
     try{
@@ -803,11 +1028,13 @@ async function saveBatch(totalSavedSoFar=0,totalInsertedSoFar=0){
         const parsed=parseMp3ForTags(new Uint8Array(await freshFile.arrayBuffer()),it.name);
         parsed.fh=it.fh;parsed.dir=it.dir;parsed.root=it.root;parsed.libId=it.libId;
         const syncRes=await syncTrackToLibrary(it,freshFile,parsed);
-        parsed.libId=it.libId||syncRes.id||null;
+        parsed.libId=it.libId||(syncRes.rec&&syncRes.rec.id)||null;
         if(syncRes.mode==='inserted')insertedNow++;
+        if(syncRes.rec)syncedRecords.push(syncRes.rec);
         items[items.indexOf(it)]=parsed;
         savedNow++;
       }
+      if(syncedRecords.length)notifyPlayer(syncedRecords);
     }catch(e){
       busy(false);
       renderAll();
@@ -866,7 +1093,7 @@ async function loadFilesFromList(list){
     item.fh=entry.fh||null;
     item.dir=entry.dir||null;
     item.root=entry.root||root||null;
-    item.libId=entry.libId||await resolveLibraryId(item.fh,item.dir,item.root);
+    item.libId=entry.libId||await resolveLibraryId(item.fh,item.dir,item.root,f.name);
     loaded.push(item);
   }
   busy(false);
@@ -881,18 +1108,11 @@ async function pickFolder(){
     const dir=await showDirectoryPicker({id:'tag-album',mode:'readwrite'});
     busy(true,'Scanning folder for MP3s…');
     const root=await kvGet('dir');
-    let folderPrefix=null;
-    if(root&&root.resolve){
-      try{
-        const relDir=await root.resolve(dir);
-        if(relDir)folderPrefix=root.name+(relDir.length?'/'+relDir.join('/'):'');
-      }catch(e){}
-    }
     const list=[];
     for await(const[name,h]of dir.entries()){
       if(name[0]==='.')continue;
       if(h.kind==='file'&&/\.mp3$/i.test(name)){
-        const libId=folderPrefix?`${folderPrefix}/${name}`:null;
+        const libId=await resolveLibraryId(h,dir,root,name);
         list.push({file:await h.getFile(),fh:h,dir,root,libId});
       }
     }
