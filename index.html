@@ -841,6 +841,42 @@ idbOpen().then(async()=>{
 $('#bannerBtn').addEventListener('click',async()=>{try{if(await rootH.requestPermission({mode:'read'})==='granted'){banner(false);if(queue.length&&qi>=0&&!audio.src)load(false)}}catch(e){toast('Couldn’t get access to the folder')}});
 if('serviceWorker'in navigator&&location.protocol==='https:'&&window.self===window.top&&!/claude/.test(location.host)){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 render();
+
+function applyLiveLibrarySync(msg){
+  if(!msg||msg.type!=='library-update')return;
+  const recs=msg.records||[],del=msg.deletedIds||[];
+  if(!recs.length&&!del.length)return;
+  let changed=false;
+  for(const id of del){
+    if(byId.has(id)){byId.delete(id);fileMap.delete(id);changed=true}
+  }
+  for(const r of recs){
+    const prepped=prep(Object.assign({},r));
+    byId.set(prepped.id,prepped);
+    fileMap.delete(prepped.id);
+    if(queue[qi]===prepped.id){
+      showNow(prepped);
+      resolveFile(prepped.id,false).then(f=>{if(f)loadArt(prepped,f)});
+    }
+    changed=true;
+  }
+  if(changed){
+    lib=[...byId.values()];
+    groups={};
+    updateCount();
+    render(true);
+    toast(`Library synced (${recs.length} track${recs.length===1?'':'s'})`);
+  }
+}
+if('BroadcastChannel'in window){
+  try{new BroadcastChannel('archive-sync').onmessage=e=>applyLiveLibrarySync(e.data)}catch(e){}
+}
+window.addEventListener('storage',e=>{
+  if(e.key==='archive-sync-ping'&&e.newValue){
+    try{applyLiveLibrarySync(JSON.parse(e.newValue))}catch(err){}
+  }
+});
+
 window.__scan=scan;window.__scanHandle=scanHandle;
 }
 </script>
