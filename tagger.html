@@ -41,11 +41,16 @@ h3{font:700 17px/1.2 Archivo,sans-serif;margin:0 0 10px}
 .start .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 
 /* File switcher bar for multi-file batch mode */
-.flist{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:12px;scrollbar-width:none}
+.flist-wrap{display:flex;align-items:center;gap:6px;margin-bottom:12px}
+.flist{flex:1;display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;scroll-behavior:smooth}
 .flist::-webkit-scrollbar{display:none}
 .fchip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 12px;font-size:13px;font-weight:600;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fchip[aria-pressed=true]{border-color:var(--acc);background:var(--hl);color:var(--acc2)}
 .fchip.dirty::after{content:" •";color:var(--acc)}
+.step-row{display:flex;align-items:center;gap:6px}
+.step-row input{flex:1}
+.step-btn{border:1px solid var(--line);background:var(--card);border-radius:10px;min-width:40px;height:42px;font-weight:700;font-size:17px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink)}
+.step-btn:active{background:var(--hl)}
 
 /* Cover art & Lookup row */
 .hero{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:start}
@@ -136,7 +141,13 @@ h3{font:700 17px/1.2 Archivo,sans-serif;margin:0 0 10px}
   </section>
 
   <section id="work" class="pad" hidden>
-    <div class="flist" id="fileBar" hidden></div>
+    <div class="flist-wrap" id="fileBarWrap" hidden>
+      <button type="button" class="step-btn" id="listScrollLeftBtn" aria-label="Scroll tracks left">‹</button>
+      <div class="flist" id="fileBar"></div>
+      <button type="button" class="step-btn" id="listScrollRightBtn" aria-label="Scroll tracks right">›</button>
+      <button type="button" class="btn sm" id="prevTrackBtn" aria-label="Previous track">Prev</button>
+      <button type="button" class="btn sm" id="nextTrackBtn" aria-label="Next track">Next</button>
+    </div>
 
     <div class="card">
       <div class="hero">
@@ -171,8 +182,22 @@ h3{font:700 17px/1.2 Archivo,sans-serif;margin:0 0 10px}
         <div class="fld"><div class="fld-hd"><span>Artist</span><button type="button" class="apply-all" data-all="artist" hidden>Apply to all</button></div><input data-k="artist" placeholder="Artist"></div>
         <div class="fld"><div class="fld-hd"><span>Album Artist</span><button type="button" class="apply-all" data-all="albumArtist" hidden>Apply to all</button></div><input data-k="albumArtist" placeholder="Album artist"></div>
         <div class="fld w"><div class="fld-hd"><span>Album</span><button type="button" class="apply-all" data-all="album" hidden>Apply to all</button></div><input data-k="album" placeholder="Album title"></div>
-        <div class="fld"><div class="fld-hd"><span>Track</span></div><input data-k="track" placeholder="e.g. 1 or 1/12"></div>
-        <div class="fld"><div class="fld-hd"><span>Disc</span><button type="button" class="apply-all" data-all="disc" hidden>Apply to all</button></div><input data-k="disc" placeholder="e.g. 1"></div>
+        <div class="fld">
+          <div class="fld-hd"><span>Track</span></div>
+          <div class="step-row">
+            <button type="button" class="step-btn" data-step="track" data-d="-1" aria-label="Decrease track">−</button>
+            <input data-k="track" placeholder="e.g. 01 or 01/12">
+            <button type="button" class="step-btn" data-step="track" data-d="1" aria-label="Increase track">+</button>
+          </div>
+        </div>
+        <div class="fld">
+          <div class="fld-hd"><span>Disc</span><button type="button" class="apply-all" data-all="disc" hidden>Apply to all</button></div>
+          <div class="step-row">
+            <button type="button" class="step-btn" data-step="disc" data-d="-1" aria-label="Decrease disc">−</button>
+            <input data-k="disc" placeholder="e.g. 01">
+            <button type="button" class="step-btn" data-step="disc" data-d="1" aria-label="Increase disc">+</button>
+          </div>
+        </div>
         <div class="fld"><div class="fld-hd"><span>Year</span><button type="button" class="apply-all" data-all="year" hidden>Apply to all</button></div><input data-k="year" placeholder="e.g. 1986"></div>
         <div class="fld"><div class="fld-hd"><span>Genre</span><button type="button" class="apply-all" data-all="genre" hidden>Apply to all</button></div><input data-k="genre" placeholder="e.g. Synth-pop"></div>
         <div class="fld w"><div class="fld-hd"><span>Composer</span><button type="button" class="apply-all" data-all="composer" hidden>Apply to all</button></div><input data-k="composer" placeholder="Composer"></div>
@@ -181,6 +206,7 @@ h3{font:700 17px/1.2 Archivo,sans-serif;margin:0 0 10px}
       <div class="batch-tools" id="batchTools" hidden>
         <button type="button" class="btn sm" id="autoNumPadBtn">Auto-number (01)</button>
         <button type="button" class="btn sm" id="autoNumTotBtn">Auto-number (01/N)</button>
+        <button type="button" class="btn sm" id="perDiscNumBtn">Reset tracks per disc</button>
         <button type="button" class="btn sm" id="capAllBtn">Capitalise tags (all)</button>
         <button type="button" class="btn sm" id="clearComBtn">Clear all comments</button>
       </div>
@@ -780,10 +806,15 @@ function renderAll(){
   if(!items.length)return;
   $('#start').hidden=true;$('#work').hidden=false;$('#savebar').hidden=false;
   const multi=items.length>1;
+  const fbarWrap=$('#fileBarWrap');
   const fbar=$('#fileBar');
-  fbar.hidden=!multi;
+  fbarWrap.hidden=!multi;
   if(multi){
     fbar.innerHTML=items.map((it,i)=>`<button type="button" class="fchip${it.dirty?' dirty':''}" data-fi="${i}" aria-pressed="${i===curIdx}">${esc(it.name)}</button>`).join('');
+    const activeChip=fbar.querySelector(`[data-fi="${curIdx}"]`);
+    if(activeChip)activeChip.scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'});
+    $('#prevTrackBtn').disabled=curIdx<=0;
+    $('#nextTrackBtn').disabled=curIdx>=items.length-1;
   }
   $$('.apply-all').forEach(b=>b.hidden=!multi);
   $('#covAllBtn').hidden=!multi;
@@ -893,6 +924,76 @@ $('#autoNumTotBtn').addEventListener('click',()=>{
   items.forEach((it,i)=>{it.tags.track=`${String(i+1).padStart(padLen,'0')}/${totStr}`;it.dirty=true});
   renderAll();
   toast(`Numbered ${String(1).padStart(padLen,'0')}/${totStr} through ${totStr}/${totStr}`);
+});
+
+function renumberTracksPerDisc(includeTotal){
+  const byDisc=new Map();
+  items.forEach((it,idx)=>{
+    const rawDisc=(it.tags.disc||'').split('/')[0].replace(/\D/g,'');
+    const discKey=rawDisc?String(parseInt(rawDisc,10)):'1';
+    if(!byDisc.has(discKey))byDisc.set(discKey,[]);
+    byDisc.get(discKey).push({it,idx});
+  });
+  let discGroups=0;
+  for(const[,group] of byDisc.entries()){
+    discGroups++;
+    const tot=group.length;
+    const padLen=Math.max(2,String(tot).length);
+    const totStr=String(tot).padStart(padLen,'0');
+    group.forEach(({it},pos)=>{
+      const numStr=String(pos+1).padStart(padLen,'0');
+      it.tags.track=includeTotal?`${numStr}/${totStr}`:numStr;
+      it.dirty=true;
+    });
+  }
+  renderAll();
+  toast(includeTotal
+    ?`Reset track numbers per disc (01/N) across ${discGroups} disc group${discGroups===1?'':'s'}`
+    :`Reset track numbers per disc (01) across ${discGroups} disc group${discGroups===1?'':'s'}`);
+}
+
+$('#perDiscNumBtn').addEventListener('click',()=>{
+  openSheet(`<h3>Reset tracks per disc</h3>
+    <p>Restart track numbering at 01 for every disc group in the loaded list (e.g., Disc 01 → 01, 02… and Disc 02 → 01, 02…).</p>
+    <div class="bts">
+      <button class="btn" data-a="pad">Number as 01, 02…</button>
+      <button class="btn acc" data-a="tot">Number as 01/N</button>
+    </div>`,{
+    pad:()=>renumberTracksPerDisc(false),
+    tot:()=>renumberTracksPerDisc(true)
+  });
+});
+
+$$('[data-step]').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const cur=items[curIdx];if(!cur)return;
+    const k=btn.dataset.step;
+    const delta=parseInt(btn.dataset.d,10)||0;
+    const rawVal=String(cur.tags[k]||'').trim();
+    const slashIdx=rawVal.indexOf('/');
+    const numPart=slashIdx>=0?rawVal.slice(0,slashIdx):rawVal;
+    const restPart=slashIdx>=0?rawVal.slice(slashIdx):'';
+    const currentNum=parseInt(numPart.replace(/\D/g,''),10);
+    const nextNum=Math.max(1,(Number.isFinite(currentNum)?currentNum:0)+delta);
+    const padLen=Math.max(2,numPart.replace(/\D/g,'').length);
+    cur.tags[k]=String(nextNum).padStart(padLen,'0')+restPart;
+    cur.dirty=true;
+    const chip=$(`.fchip[data-fi="${curIdx}"]`);if(chip)chip.classList.add('dirty');
+    renderAll();
+  });
+});
+
+$('#listScrollLeftBtn').addEventListener('click',()=>{
+  const bar=$('#fileBar');if(bar)bar.scrollBy({left:-240,behavior:'smooth'});
+});
+$('#listScrollRightBtn').addEventListener('click',()=>{
+  const bar=$('#fileBar');if(bar)bar.scrollBy({left:240,behavior:'smooth'});
+});
+$('#prevTrackBtn').addEventListener('click',()=>{
+  if(curIdx>0){curIdx--;renderAll()}
+});
+$('#nextTrackBtn').addEventListener('click',()=>{
+  if(curIdx<items.length-1){curIdx++;renderAll()}
 });
 $('#clearComBtn').addEventListener('click',()=>{
   items.forEach(it=>{it.tags.comment='';it.dirty=true});
