@@ -206,6 +206,7 @@ summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:
 </div>
 <div class="savebar" id="savebar" hidden>
   <p id="saveInfo"></p>
+  <button class="btn sm" id="saveToFolderBtn" type="button">Save to folder</button>
   <button class="btn" id="replaceBtn">Replace original</button>
   <button class="btn acc" id="saveBtn">Save new file</button>
 </div>
@@ -833,21 +834,28 @@ async function loadFile(file,meta){
     const isMp3=/\.mp3$/i.test(file.name)||file.type==='audio/mpeg';
     let s=isMp3?parseMp3Source(bytes):null;
 
-    busy(true,'Decoding audio & waveform…');
-    const AC=window.AudioContext||window.webkitAudioContext;
-    const ac=new AC();
+    const LARGE_MP3_BYTES=75*1024*1024;
+    const skipHeavyDecode=isMp3&&s&&file.size>LARGE_MP3_BYTES;
     let ab=null;
-    try{
-      ab=await ac.decodeAudioData(buf.slice(0));
-      const per=Math.max(1,Math.floor(ab.sampleRate/500)),n=Math.ceil(ab.length/per),pk=new Float32Array(n);
-      for(let c=0;c<ab.numberOfChannels;c++){const d=ab.getChannelData(c);for(let i=0,j=0;i<n;i++){let m=0;const e=Math.min(d.length,j+per);for(;j<e;j++){const v=d[j]<0?-d[j]:d[j];if(v>m)m=v}if(m>pk[i])pk[i]=m}}
-      let mx=0;for(let i=0;i<n;i++)if(pk[i]>mx)mx=pk[i];if(mx>0)for(let i=0;i<n;i++)pk[i]/=mx;
-      peaks={pk,rate:ab.sampleRate/per};
-      if(!s)s=createPcmSource(ab,bytes,file.name);
-      else s.ab=ab;
-    }catch(e){
-      peaks=null;
-    }finally{try{ac.close()}catch(e){}}
+    peaks=null;
+    if(!skipHeavyDecode){
+      busy(true,'Decoding audio & waveform…');
+      const AC=window.AudioContext||window.webkitAudioContext;
+      const ac=new AC();
+      try{
+        ab=await ac.decodeAudioData(buf.slice(0));
+        const per=Math.max(1,Math.floor(ab.sampleRate/500)),n=Math.ceil(ab.length/per),pk=new Float32Array(n);
+        for(let c=0;c<ab.numberOfChannels;c++){const d=ab.getChannelData(c);for(let i=0,j=0;i<n;i++){let m=0;const e=Math.min(d.length,j+per);for(;j<e;j++){const v=d[j]<0?-d[j]:d[j];if(v>m)m=v}if(m>pk[i])pk[i]=m}}
+        let mx=0;for(let i=0;i<n;i++)if(pk[i]>mx)mx=pk[i];if(mx>0)for(let i=0;i<n;i++)pk[i]/=mx;
+        peaks={pk,rate:ab.sampleRate/per};
+        if(!s)s=createPcmSource(ab,bytes,file.name);
+        else s.ab=ab;
+      }catch(e){
+        peaks=null;
+      }finally{try{ac.close()}catch(e){}}
+    }else{
+      toast(`Large MP3 (${(file.size/1048576).toFixed(0)} MB): using low-memory lossless frame mode`);
+    }
 
     if(!s||s.n<2){busy(false);toast('Couldn’t decode audio from that file');return}
     S=s;Object.assign(src,meta||{fh:null,dir:null,root:null});src.name=file.name;
@@ -969,7 +977,29 @@ function draw(){if(!S)return;drawWave(ov,0,S.dur,false);drawWave(zv,view.start,v
   $('#clock').innerHTML=`${fmtT(audio.currentTime)} <small>/ ${fmtT(S.dur)}</small>`}
 new ResizeObserver(()=>draw()).observe(zv);
 const ZOOMS=[['All',0],['60s',60],['20s',20],['5s',5],['1s',1]];
-function buildZoom(){$('#zrow').innerHTML='<span>Zoom</span>'+ZOOMS.map(([l,s])=>`<button class="seg-btn" data-z="${s}">${l}</button>`).join('');syncZoom()}
+async function decodeFullWaveform(){
+  if(!S||!S.bytes||S.ab)return;
+  busy(true,'Decoding full waveform…');
+  const AC=window.AudioContext||window.webkitAudioContext;
+  const ac=new AC();
+  try{
+    const ab=await ac.decodeAudioData(S.bytes.buffer.slice(0));
+    const per=Math.max(1,Math.floor(ab.sampleRate/500)),n=Math.ceil(ab.length/per),pk=new Float32Array(n);
+    for(let c=0;c<ab.numberOfChannels;c++){const d=ab.getChannelData(c);for(let i=0,j=0;i<n;i++){let m=0;const e=Math.min(d.length,j+per);for(;j<e;j++){const v=d[j]<0?-d[j]:d[j];if(v>m)m=v}if(m>pk[i])pk[i]=m}}
+    let mx=0;for(let i=0;i<n;i++)if(pk[i]>mx)mx=pk[i];if(mx>0)for(let i=0;i<n;i++)pk[i]/=mx;
+    peaks={pk,rate:ab.sampleRate/per};
+    S.ab=ab;
+    buildZoom();draw();
+    toast('Waveform decoded');
+  }catch(e){toast('Could not decode waveform (low memory)')}
+  finally{try{ac.close()}catch(e){};busy(false)}
+}
+function buildZoom(){
+  const wfBtn=(!peaks&&S&&S.kind==='mp3')?'<button type="button" class="seg-btn" id="decWaveBtn">Decode waveform</button>':'';
+  $('#zrow').innerHTML='<span>Zoom</span>'+ZOOMS.map(([l,s])=>`<button class="seg-btn" data-z="${s}">${l}</button>`).join('')+wfBtn;
+  const dw=$('#decWaveBtn');if(dw)dw.addEventListener('click',decodeFullWaveform);
+  syncZoom();
+}
 function syncZoom(){$$('[data-z]').forEach(b=>{const s=+b.dataset.z||S.dur;b.setAttribute('aria-pressed',Math.abs(s-view.span)<.01)})}
 function setSpan(span,center){span=Math.min(S.dur,Math.max(0.5,span));const c=center??(view.start+view.span/2);view.span=span;view.start=Math.max(0,Math.min(S.dur-span,c-span/2));syncZoom();draw()}
 function follow(){const t=audio.currentTime;if(t<view.start||t>view.start+view.span){view.start=Math.max(0,Math.min(S.dur-view.span,t-view.span*0.1))}}
@@ -1087,10 +1117,22 @@ async function freeName(dir,name){
 async function ensureWrite(h){if(!h||!h.queryPermission)return false;let p=await h.queryPermission({mode:'readwrite'});if(p!=='granted')p=await h.requestPermission({mode:'readwrite'});return p==='granted'}
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
 
+let edDestDir=null;
+$('#saveToFolderBtn').addEventListener('click',async()=>{
+  if(!canDir)return toast('Folder picker unavailable here — use Save new file');
+  try{
+    const d=await window.showDirectoryPicker();
+    if(!await ensureWrite(d))return toast('Write permission refused for folder');
+    edDestDir=d;
+    $('#saveToFolderBtn').textContent='To: '+d.name;
+    toast('Destination folder: '+d.name);
+  }catch(e){if(e.name!=='AbortError')toast('Could not pick folder')}
+});
 $('#saveBtn').addEventListener('click',async()=>{
   const outs=plan();if(!outs.length)return toast('Nothing to save — keep at least one part');
   if(!markers.length&&!outs[0].tags&&outFmt==='orig')return toast('Add a marker, choose a format, or edit a tag first');
-  const canDir=src.dir&&src.root&&await ensureWrite(src.root).catch(()=>false);
+  const targetDir=edDestDir||(src.dir&&src.root&&await ensureWrite(src.root).catch(()=>false)?src.dir:null);
+  const canDir=!!targetDir;
   busy(true,'Preparing…');const saved=[];
   try{
     for(let idx=0;idx<outs.length;idx++){
@@ -1102,8 +1144,8 @@ $('#saveBtn').addEventListener('click',async()=>{
         busy(true,`${label} ${pct}%`);
       });
       if(canDir){
-        const n=await freeName(src.dir,o.name);
-        const h=await src.dir.getFileHandle(n,{create:true});
+        const n=await freeName(targetDir,o.name);
+        const h=await targetDir.getFileHandle(n,{create:true});
         const w=await h.createWritable();
         await w.write(blob);
         await w.close();
