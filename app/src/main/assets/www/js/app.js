@@ -39,10 +39,16 @@
   }
 
   // ---------- scanning ----------
+  let scanning = false, lastScan = 0;
   async function scan(opts) {
     opts = opts || {};
     const root = settings.root;
-    if (!root) return;
+    if (!root || scanning) return;
+    scanning = true;
+    lastScan = Date.now();
+    try { await scanInner(opts, root); } finally { scanning = false; }
+  }
+  async function scanInner(opts, root) {
     let list;
     const pr = opts.quiet ? null : progress('Finding music…', 0);
     try { list = await Native.call('scan', { path: root, skipHidden: settings.skipHidden }); }
@@ -62,11 +68,13 @@
     gone.forEach(p => S.by.delete(p));
     if (gone.length) DB.delMany('files', gone);
     rebuild();
-    if (todo.length) await readMany(todo, 'Reading your library');
+    // a handful of changed files (e.g. just edited in TagForge) are read without the progress overlay
+    if (todo.length) await readMany(todo, 'Reading your library', opts.quiet && todo.length <= 40);
+    if (opts.quiet && todo.length) toast(`Updated ${todo.length} changed file${todo.length > 1 ? 's' : ''}`);
   }
 
-  async function readMany(paths, label) {
-    const pr = progress(label, paths.length);
+  async function readMany(paths, label, silent) {
+    const pr = silent ? { set() {}, done() {}, cancelled: false } : progress(label, paths.length);
     let done = 0, idx = 0, buf = [], last = performance.now();
     const worker = async () => {
       while (idx < paths.length && !pr.cancelled) {
@@ -792,7 +800,12 @@
       if (Now.isOpen()) { Now.close(); return true; }
       return back();
     },
-    async onResume() { const ok = await checkAccess(); if (ok && settings.root && !S.files.length) scan({ quiet: true }); Player.cmd('state').catch(() => {}); drainHistory(); }
+    // coming back to the app (e.g. from TagForge): pick up changed tags and artwork straight away
+    async onResume() {
+      const ok = await checkAccess();
+      if (ok && settings.root && Date.now() - lastScan > 4000) scan({ quiet: true });
+      Player.cmd('state').catch(() => {}); drainHistory();
+    }
   };
   document.addEventListener('DOMContentLoaded', init);
 })();
