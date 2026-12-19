@@ -118,21 +118,32 @@ object Engine {
                 val at = a.optInt("at", p.mediaItemCount).coerceIn(0, p.mediaItemCount)
                 p.addMediaItems(at, list)
                 if (p.playbackState == Player.STATE_IDLE) p.prepare()
+                null
+            }
+            "replaceAfter" -> {
+                val list = items(a.getJSONArray("items"))
+                val i = p.currentMediaItemIndex
+                if (i + 1 < p.mediaItemCount) p.removeMediaItems(i + 1, p.mediaItemCount)
+                p.addMediaItems(list)
+                null
             }
             "remove" -> {
                 val i = a.getInt("index")
                 if (i in 0 until p.mediaItemCount) p.removeMediaItem(i)
+                null
             }
             "move" -> {
                 val f = a.getInt("from")
                 val t = a.getInt("to")
                 if (f in 0 until p.mediaItemCount && t in 0 until p.mediaItemCount) p.moveMediaItem(f, t)
+                null
             }
             "clear" -> p.clearMediaItems()
             "play" -> {
                 if (p.playbackState == Player.STATE_IDLE) p.prepare()
                 if (p.playbackState == Player.STATE_ENDED) p.seekTo(0, 0)
                 p.play()
+                null
             }
             "pause" -> p.pause()
             "toggle" -> {
@@ -141,6 +152,7 @@ object Engine {
                     if (p.playbackState == Player.STATE_ENDED) p.seekTo(0, 0)
                     p.play()
                 }
+                null
             }
             "seek" -> p.seekTo(a.getLong("ms"))
             "skipTo" -> {
@@ -150,8 +162,12 @@ object Engine {
                     if (p.playbackState == Player.STATE_IDLE) p.prepare()
                     p.play()
                 }
+                null
             }
-            "next" -> if (p.hasNextMediaItem()) p.seekToNextMediaItem()
+            "next" -> {
+                if (p.hasNextMediaItem()) p.seekToNextMediaItem()
+                null
+            }
             "prev" -> if (p.currentPosition > 3000 || !p.hasPreviousMediaItem()) p.seekTo(0) else p.seekToPreviousMediaItem()
             "repeat" -> p.repeatMode = when (a.optInt("mode")) { 1 -> Player.REPEAT_MODE_ALL; 2 -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
             "eq" -> {
