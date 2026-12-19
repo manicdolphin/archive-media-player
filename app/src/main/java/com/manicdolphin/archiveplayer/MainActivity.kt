@@ -1,0 +1,155 @@
+package com.manicdolphin.archiveplayer
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.webkit.WebViewAssetLoader
+import com.google.common.util.concurrent.ListenableFuture
+import org.json.JSONObject
+
+@UnstableApi
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+    private lateinit var loader: WebViewAssetLoader
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var controller: ListenableFuture<MediaController>? = null
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        volumeControlStream = AudioManager.STREAM_MUSIC
+        web = WebView(this)
+        web.setBackgroundColor(0xFF0E1013.toInt())
+        setContentView(web)
+        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true)
+
+        loader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+        val s = web.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.allowFileAccess = false
+        s.allowContentAccess = true
+        s.mediaPlaybackRequiresUserGesture = false
+        s.textZoom = 100
+
+        Engine.get(this)
+        Engine.onEvent = { json ->
+            web.post { web.evaluateJavascript("window.Player&&Player._event(" + JSONObject.quote(json) + ")", null) }
+        }
+        web.addJavascriptInterface(NativeBridge(this, web), "AndroidBridge")
+
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val u = request.url
+                if (u.host == HOST && (u.path ?: "").startsWith("/fs/")) return FsServer.handle(u, request.requestHeaders ?: emptyMap())
+                return loader.shouldInterceptRequest(u)
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val u = request.url
+                if (u.host == HOST) return false
+                openExternal(u.toString())
+                return true
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(webView: WebView, filePathCallback: ValueCallback<Array<Uri>>, fileChooserParams: FileChooserParams): Boolean {
+                fileCallback?.onReceiveValue(null)
+                fileCallback = filePathCallback
+                return try {
+                    startActivityForResult(fileChooserParams.createIntent(), REQ_FILE)
+                    true
+                } catch (e: Exception) {
+                    fileCallback = null
+                    false
+                }
+            }
+        }
+        web.loadUrl("https://$HOST/assets/www/index.html")
+
+        // Connecting a controller starts the playback service, which owns the notification and lock-screen controls.
+        controller = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
+
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
+        }
+    }
+
+    fun openExternal(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            // no browser
+        }
+    }
+
+    fun openTagForge(): Boolean {
+        val i = packageManager.getLaunchIntentForPackage("com.manicdolphin.tagforge") ?: return false
+        startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return true
+    }
+
+    fun requestAllFiles() {
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (e: Exception) {
+            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQ_FILE) {
+            fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+            fileCallback = null
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::web.isInitialized) web.evaluateJavascript("window.App&&App.onResume&&App.onResume()", null)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        web.evaluateJavascript("(window.App&&App.onBack())?'1':'0'") { r ->
+            if (r != "\"1\"") moveTaskToBack(true)
+        }
+    }
+
+    override fun onDestroy() {
+        Engine.onEvent = null
+        controller?.let { MediaController.releaseFuture(it) }
+        if (::web.isInitialized) web.destroy()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val HOST = "appassets.androidplatform.net"
+        const val REQ_FILE = 42
+        const val REQ_NOTIFY = 43
+    }
+}
