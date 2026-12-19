@@ -752,11 +752,11 @@
   }
 
   async function init() {
-    document.body.classList.toggle('wide', innerWidth >= 900);
-    document.body.classList.toggle('mid', innerWidth >= 680 && innerWidth < 900);
+    // phone: < 680 · unfolded upright: 680–1099 (full-width library + mini player) · wide: ≥ 1100 (side menu + now-playing panel)
+    const layoutCls = () => { document.body.classList.toggle('wide', innerWidth >= 1100); document.body.classList.toggle('mid', innerWidth >= 680 && innerWidth < 1100); };
+    layoutCls();
     window.addEventListener('resize', () => {
-      document.body.classList.toggle('wide', innerWidth >= 900);
-      document.body.classList.toggle('mid', innerWidth >= 680 && innerWidth < 900);
+      layoutCls();
       if (['albums', 'artist', 'search'].includes(S.view.name)) renderView(true); else redrawBlocks();
       Now.layout();
     });
