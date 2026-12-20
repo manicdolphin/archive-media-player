@@ -366,3 +366,15 @@ body.wide .ahead .cover.big { width: 180px; }
 .npv.panel .nptitle, .npv.panel .npchips { text-align: left; }
 body.mid .npv.full { max-width: 560px; }
 body.mid #mini { left: 50%; transform: translateX(-50%); max-width: 720px; border-radius: 16px 16px 0 0; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+.binlist { display: flex; flex-direction: column; }
+.binrow { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid #1a1d22; }
+.binrow .t2.mono { font-size: 11.5px; color: var(--fg3); }
+/* cover screen: stack the album header again (must come after the side-by-side rules) */
+@media (max-width: 560px) {
+  .ahead { flex-wrap: wrap; align-items: flex-end; }
+  .ahead .cover.big { width: 100%; max-width: 280px; margin: 0 auto; }
+  .ahead .ameta { min-width: 100%; }
+}
+/* keep toasts clear of sheet buttons and the mini player */
+body:has(.sheet-wrap.open) #toast { bottom: 96px; }
+body.hasplayer:not(.wide) #toast { bottom: calc(var(--tabh) + var(--minih) + 16px); }

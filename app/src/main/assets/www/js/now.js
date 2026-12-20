@@ -260,7 +260,8 @@
       e ? item('list', 'Add to playlist…', () => App.addToPlaylist([e.p])) : null,
       al ? item('disc', 'Go to album', () => { Now.close(); App.go({ name: 'album', key: al.key }); }) : null,
       e ? item('info', 'File info', () => Sheets.fileInfo(e.p)) : null,
-      item('edit', 'Edit tags in TagForge', () => App.openTagForge())
+      item('edit', 'Edit tags in TagForge', () => App.openTagForge()),
+      e ? item('trash', 'Delete file…', () => App.deleteFiles([e.p])) : null
     ], null, { small: true });
   }
 
@@ -440,9 +441,10 @@
           h('div.actrow', null, btn('Change folder', () => { s.close(); App.chooseRoot(); }, { icon: 'folder', cls: 'small' }), btn('Rescan', () => { s.close(); App.scan(); }, { icon: 'refresh', cls: 'small' }), btn('Re-read every file', () => { s.close(); App.scan({ full: true }); }, { cls: 'small ghost' })),
           h('label.ck', null, h('input', { type: 'checkbox', checked: settings.skipHidden, onchange: ev => { settings.skipHidden = ev.target.checked; saveSettings(); } }), ' Skip hidden folders (starting with .)')),
         h('button.card2.rowbtn', { type: 'button', onclick: () => { s.close(); Sheets.sound(); } }, h('div', null, h('div.t1b', null, 'Sound & equaliser'), h('div.t2', null, `EQ ${settings.eqOn ? 'on · ' + settings.eqPreset : 'off'} · ReplayGain ${settings.rgMode}`)), icon('chevron')),
+        h('button.card2.rowbtn', { type: 'button', onclick: () => { s.close(); App.binSheet(); } }, h('div', null, h('div.t1b', null, 'Bin'), h('div.t2', null, 'Deleted files — restore or empty')), icon('chevron')),
         h('div.card2', null, h('div.t1b', null, 'Storage'),
           h('div.actrow', null, btn('Clear artwork cache', async () => { await DB.clear('thumbs'); toast('Artwork cache cleared'); }, { cls: 'small ghost' }), btn('Clear waveform cache', async () => { await DB.clear('waves'); toast('Waveforms cleared'); }, { cls: 'small ghost' }))),
-        h('p.muted.small', null, 'Archive Player 1.0 · plays MP3, FLAC, M4A/AAC, OGG/Opus and WAV · plays, favourites and playlists are kept on this phone. Playlists can be saved as M3U files in a Playlists folder.')
+        h('p.muted.small', null, 'Archive Player 1.3 · plays MP3, FLAC, M4A/AAC, OGG/Opus and WAV · plays, favourites and playlists are kept on this phone. Playlists can be saved as M3U files in a Playlists folder.')
       ], [btn('Done', () => s.close(), { cls: 'primary' })]);
     }
   };

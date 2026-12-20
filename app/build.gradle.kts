@@ -11,8 +11,8 @@ android {
         applicationId = "com.manicdolphin.archiveplayer"
         minSdk = 30
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     // Fixed key so each new build installs as an update (keeps library cache, playlists and stats).

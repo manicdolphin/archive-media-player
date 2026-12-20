@@ -57,6 +57,7 @@
     const seen = new Set(), todo = [];
     S.m3u = [];
     for (const [p, size, mtime] of list) {
+      if (p.includes('/.ArchiveBin/')) continue;
       const x = ext(p);
       if (x === 'm3u' || x === 'm3u8') { S.m3u.push({ p, mtime }); continue; }
       seen.add(p);
@@ -432,7 +433,8 @@
       al && !ctx.inAlbum ? item('disc', 'Go to album', () => go({ name: 'album', key: al.key })) : null,
       f.albumartist || f.artist ? item('user', 'Go to artist', () => go({ name: 'artist', artist: f.albumartist || f.artist })) : null,
       item('info', 'File info', () => Sheets.fileInfo(p)),
-      item('edit', 'Edit tags in TagForge', () => openTagForge())
+      item('edit', 'Edit tags in TagForge', () => openTagForge()),
+      item('trash', 'Delete file…', () => deleteFiles([p]))
     ], null, { small: true });
   }
   async function openTagForge() {
@@ -602,7 +604,8 @@
       item('queue', 'Add to queue', () => addQueue(paths)),
       item('list', 'Add to playlist…', () => addToPlaylist(paths)),
       item('download', 'Save as M3U playlist', () => exportM3U(`${a.artist ? a.artist + ' - ' : ''}${a.title}`, paths)),
-      item('edit', 'Edit tags in TagForge', () => openTagForge())
+      item('edit', 'Edit tags in TagForge', () => openTagForge()),
+      item('trash', `Delete all ${paths.length} files…`, () => deleteFiles(paths))
     ], null, { small: true });
   }
   function artistView(v) {
@@ -709,6 +712,100 @@
     return kids;
   }
 
+  // ---------- bin: deleted files are moved to <music folder>/.ArchiveBin until the bin is emptied ----------
+  const binDir = () => settings.root + '/.ArchiveBin';
+  const binIndex = () => binDir() + '/bin.json';
+  async function binLoad() {
+    try { const j = JSON.parse(await Native.call('readText', { path: binIndex() })); return Array.isArray(j.items) ? j.items : []; }
+    catch (e) { return []; }
+  }
+  async function binSave(items) {
+    await Native.call('writeText', { path: binIndex(), text: JSON.stringify({ items }, null, 1) });
+    try { await Native.call('writeText', { path: binDir() + '/.nomedia', text: '' }); } catch (e) { /* other apps may list it */ }
+  }
+  async function deleteFiles(paths) {
+    paths = paths.filter(p => S.by.has(p));
+    if (!paths.length || !settings.root) return;
+    const one = paths.length === 1;
+    const e0 = S.by.get(paths[0]);
+    const what = one ? `“${e0.f.title || name(e0.p)}”` : `${paths.length} files`;
+    if (!(await confirmBox(one ? 'Delete this file?' : `Delete ${paths.length} files?`, `${what} will be moved to the bin. You can restore ${one ? 'it' : 'them'} from Settings → Bin until you empty the bin.`, 'Move to bin', true))) return;
+    // take them out of the queue first (skip ahead if one is playing)
+    const gone = new Set(paths);
+    if (gone.has(Player.st.id)) {
+      const nextOk = S.queue.slice((Player.st.idx | 0) + 1).some(p => !gone.has(p));
+      try { if (nextOk) await Player.cmd('next'); else await Player.cmd('pause'); } catch (e) { /* ignore */ }
+    }
+    for (let i = S.queue.length - 1; i >= 0; i--) {
+      if (gone.has(S.queue[i])) { S.queue.splice(i, 1); try { await Player.cmd('remove', { index: i }); } catch (e) { /* ignore */ } }
+    }
+    if (S.origQueue) S.origQueue = S.origQueue.filter(p => !gone.has(p));
+    const items = await binLoad();
+    const fails = [];
+    let n = 0;
+    for (const p of paths) {
+      const e = S.by.get(p);
+      const to = `${binDir()}/${Date.now().toString(36)}-${n}-${name(p)}`;
+      try {
+        await Native.call('move', { from: p, to, copy: false, overwrite: false });
+        items.unshift({ from: p, bin: to, t: Date.now(), title: e.f.title || '', artist: e.f.artist || '', album: e.f.album || '', size: e.size || 0 });
+        S.by.delete(p); DB.del('files', p);
+        n++;
+      } catch (err) { fails.push(`${name(p)}: ${err.message}`); }
+    }
+    try { await binSave(items); } catch (err) { fails.push('Bin list: ' + err.message); }
+    saveQueueSoon();
+    rebuild();
+    Now.update();
+    if (fails.length) toast(`${fails.length} couldn't be moved: ${fails[0]}`, 'err', 6000);
+    else toast(n === 1 ? 'Moved to bin' : `${n} files moved to bin`, 'ok');
+  }
+  async function restoreFromBin(entries) {
+    const items = await binLoad();
+    const fails = [], back = [];
+    for (const it of entries) {
+      try {
+        const ex = await Native.call('exists', { paths: [it.from] });
+        if (ex[0]) throw new Error('a file with that name is back in its folder');
+        await Native.call('move', { from: it.bin, to: it.from, copy: false, overwrite: false });
+        back.push(it.from);
+        const k = items.findIndex(x => x.bin === it.bin);
+        if (k >= 0) items.splice(k, 1);
+      } catch (err) { fails.push(`${name(it.from)}: ${err.message}`); }
+    }
+    await binSave(items).catch(() => {});
+    if (back.length) await readMany(back, 'Restoring');
+    if (fails.length) toast(`${fails.length} couldn't be restored: ${fails[0]}`, 'err', 6000);
+    else if (back.length) toast(back.length === 1 ? 'Restored' : `${back.length} files restored`, 'ok');
+  }
+  async function purgeBin(entries, all) {
+    const items = await binLoad();
+    const list = all ? items.slice() : entries;
+    let n = 0;
+    for (const it of list) {
+      try { await Native.call('delete', { path: it.bin }); n++; } catch (err) { /* already gone */ }
+      const k = items.findIndex(x => x.bin === it.bin);
+      if (k >= 0) items.splice(k, 1);
+    }
+    await binSave(items).catch(() => {});
+    toast(n === 1 ? 'Deleted permanently' : `${n} files deleted permanently`, 'ok');
+  }
+  async function binSheet() {
+    const items = await binLoad();
+    const total = items.reduce((a, x) => a + (x.size || 0), 0);
+    const ago = t => { const d = (Date.now() - t) / 86400000; return d < 1 ? 'today' : d < 2 ? 'yesterday' : Math.floor(d) + ' days ago'; };
+    const s = sheet(`Bin · ${items.length} file${items.length === 1 ? '' : 's'}`, [
+      items.length ? h('p.muted.small', null, `${Core.fmtSize(total)} · Files stay here until you empty the bin. Restoring puts a file back in its original folder.`) : h('div.empty', null, 'The bin is empty.'),
+      h('div.binlist', null, items.map(it => h('div.binrow', null,
+        h('div.tmeta', null, h('div.t1', null, it.title || name(it.from)), h('div.t2', null, [it.artist, it.album].filter(Boolean).join(' · ') + ` · deleted ${ago(it.t)}`), h('div.t2.mono', null, it.from.replace(settings.root, '…'))),
+        h('button.btn.small', { type: 'button', onclick: async () => { s.close(); await restoreFromBin([it]); binSheet(); } }, h('span', null, 'Restore')),
+        h('button.icon-btn', { type: 'button', 'aria-label': 'Delete permanently', onclick: async () => { if (!(await confirmBox('Delete permanently?', `“${it.title || name(it.from)}” will be erased. This can’t be undone.`, 'Delete', true))) return; s.close(); await purgeBin([it]); binSheet(); } }, icon('trash')))))
+    ], items.length ? [
+      btn('Restore all', async () => { s.close(); await restoreFromBin(items); }, { cls: 'ghost', icon: 'undo' }),
+      btn('Empty bin', async () => { if (!(await confirmBox('Empty the bin?', `${items.length} file${items.length === 1 ? '' : 's'} (${Core.fmtSize(total)}) will be erased permanently. This can’t be undone.`, 'Empty bin', true))) return; s.close(); await purgeBin(null, true); }, { cls: 'danger', icon: 'trash' })
+    ] : [btn('Close', () => s.close(), { cls: 'primary' })]);
+  }
+
   // ---------- root / startup ----------
   async function chooseRoot() {
     const p = await UI.pickFolder('Your music folder', settings.root || undefined);
@@ -786,7 +883,7 @@
 
   let lastId = null;
   window.App = {
-    S, scan, readMany, rebuild, renderView, go, back, tab, playList, playNext, addQueue, setShuffle, sendGains, sendEq, itemFor, gainFor,
+    S, deleteFiles, binSheet, scan, readMany, rebuild, renderView, go, back, tab, playList, playNext, addQueue, setShuffle, sendGains, sendEq, itemFor, gainFor,
     isFav, toggleFav, addToPlaylist, exportM3U, trackMenu, openTagForge, saveQueueSoon, artBytes, cover, thumbImg, albumKey, chooseRoot, drainHistory,
     onState(st) {
       if (st.id !== lastId) { lastId = st.id; $$('.trow').forEach(r => r.classList.toggle('cur', r.dataset.p === st.id)); if (S.view.list) renderView(true); drainHistory(); }
