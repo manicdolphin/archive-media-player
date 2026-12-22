@@ -260,7 +260,7 @@
       e ? item('list', 'Add to playlist…', () => App.addToPlaylist([e.p])) : null,
       al ? item('disc', 'Go to album', () => { Now.close(); App.go({ name: 'album', key: al.key }); }) : null,
       e ? item('info', 'File info', () => Sheets.fileInfo(e.p)) : null,
-      item('edit', 'Edit tags in TagForge', () => App.openTagForge()),
+      e ? item('edit', 'Edit tags in TagForge', () => App.openTagForge([e.p])) : null,
       e ? item('trash', 'Delete file…', () => App.deleteFiles([e.p])) : null
     ], null, { small: true });
   }
@@ -432,7 +432,7 @@
         row('Encoder', e.enc), row('Length', Core.fmtDur(e.dur)), row('Size', Core.fmtSize(e.size)),
         row('ReplayGain', e.rgT != null || e.rgA != null ? `track ${e.rgT != null ? e.rgT + ' dB' : '—'} · album ${e.rgA != null ? e.rgA + ' dB' : '—'}` : ''),
         row('Tags', e.ver ? 'ID3v2.' + e.ver : ''), row('Plays', s0.plays ? `${s0.plays} · last ${new Date(s0.last).toLocaleDateString()}` : ''),
-        row('Path', h('span.mono', null, e.p)))], [btn('Edit tags in TagForge', () => App.openTagForge(), { icon: 'edit' })]);
+        row('Path', h('span.mono', null, e.p)))], [btn('Edit tags in TagForge', () => { UI.topSheet() && UI.topSheet().close(); App.openTagForge([p]); }, { icon: 'edit' })]);
     },
 
     settings() {

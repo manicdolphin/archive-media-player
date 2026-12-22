@@ -127,6 +127,24 @@ object Engine {
                 p.addMediaItems(list)
                 null
             }
+            // swap in fresh items (new tags or a new file name) without disturbing playback
+            "replace" -> {
+                val list = a.getJSONArray("items")
+                for (k in 0 until list.length()) {
+                    val o = list.getJSONObject(k)
+                    val i = o.getInt("index")
+                    if (i !in 0 until p.mediaItemCount || p.getMediaItemAt(i).mediaId != o.optString("was")) continue
+                    val it = item(o.getJSONObject("item"))
+                    val sameFile = p.getMediaItemAt(i).localConfiguration?.uri == it.localConfiguration?.uri
+                    if (i == p.currentMediaItemIndex && !sameFile) {
+                        val pos = p.currentPosition
+                        p.replaceMediaItem(i, it)
+                        p.seekTo(i, pos)
+                    } else p.replaceMediaItem(i, it)
+                }
+                applyGain()
+                null
+            }
             "remove" -> {
                 val i = a.getInt("index")
                 if (i in 0 until p.mediaItemCount) p.removeMediaItem(i)

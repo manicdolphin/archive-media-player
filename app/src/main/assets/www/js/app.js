@@ -433,13 +433,63 @@
       al && !ctx.inAlbum ? item('disc', 'Go to album', () => go({ name: 'album', key: al.key })) : null,
       f.albumartist || f.artist ? item('user', 'Go to artist', () => go({ name: 'artist', artist: f.albumartist || f.artist })) : null,
       item('info', 'File info', () => Sheets.fileInfo(p)),
-      item('edit', 'Edit tags in TagForge', () => openTagForge()),
+      item('edit', 'Edit tags in TagForge', () => openTagForge([p])),
       item('trash', 'Delete file…', () => deleteFiles([p]))
     ], null, { small: true });
   }
-  async function openTagForge() {
-    try { const ok = await Native.call('openTagForge'); if (!ok) toast('TagForge isn\u2019t installed on this phone', 'err'); }
-    catch (e) { toast(e.message, 'err'); }
+  async function openTagForge(paths) {
+    paths = (paths || []).filter(p => S.by.has(p));
+    try {
+      const r = await Native.call('openTagForge', { paths });
+      if (r === 'missing' || r === false) toast('TagForge isn\u2019t installed on this phone', 'err');
+      else if (r === 'old') toast('Update TagForge to open tracks directly', 'err', 5000);
+    } catch (e) { toast(e.message, 'err'); }
+  }
+  // back from TagForge: follow renames everywhere, then re-read just those files
+  let ready = false;
+  async function checkHandback() {
+    if (!ready) return false;
+    let o = null;
+    try { o = await Native.call('takeHandback'); } catch (e) { return false; }
+    if (!o) return false;
+    const ren = new Map();
+    (o.from || []).forEach((f, i) => { const t = (o.to || [])[i]; if (t && t !== f) ren.set(f, t); });
+    const changed = new Set(o.changed || []);
+    const was = new Map();   // new path -> path the native queue still knows it by
+    for (const [f, t] of ren) {
+      S.by.delete(f); DB.del('files', f); changed.add(t); was.set(t, f);
+      const s0 = S.stats.get(f);
+      if (s0) {
+        S.stats.delete(f); DB.del('stats', f);
+        const ex = S.stats.get(t), ns = Object.assign({}, s0, { p: t });
+        if (ex) { ns.plays += ex.plays || 0; ns.last = Math.max(ns.last || 0, ex.last || 0); ns.fav = ns.fav || ex.fav; }
+        S.stats.set(t, ns); DB.put('stats', ns);
+      }
+    }
+    if (ren.size) {
+      for (const pl of S.playlists) if (pl.items.some(x => ren.has(x))) { pl.items = pl.items.map(x => ren.get(x) || x); await savePlaylist(pl); }
+      S.queue = S.queue.map(x => ren.get(x) || x);
+      if (S.origQueue) S.origQueue = S.origQueue.map(x => ren.get(x) || x);
+    }
+    const paths = [...changed];
+    if (!paths.length) return true;
+    const oldKeys = new Map(paths.map(p => { const e = S.by.get(p) || S.by.get(was.get(p)); return [p, e ? albumKey(e) : '']; }));
+    await readMany(paths, 'Updating', true);
+    const reps = [];
+    S.queue.forEach((p, i) => { if (changed.has(p) && S.by.has(p)) reps.push({ index: i, was: was.get(p) || p, item: itemFor(p) }); });
+    if (reps.length) await Player.cmd('replace', { items: reps }).catch(() => {});
+    saveQueueSoon();
+    // stay on the album you were looking at even if its name changed
+    const v = S.view;
+    rebuildNow();
+    if (v.name === 'album' && !S.albumBy.has(v.key)) {
+      const p = paths.find(p => S.by.has(p));
+      if (p) { v.key = albumKey(S.by.get(p)); renderView(true); }
+    }
+    Now.update();
+    lastScan = Date.now();
+    toast(`Updated from TagForge${ren.size ? ` · ${ren.size} renamed` : ''}`, 'ok');
+    return true;
   }
 
   // list click handling (delegated on #content)
@@ -604,7 +654,7 @@
       item('queue', 'Add to queue', () => addQueue(paths)),
       item('list', 'Add to playlist…', () => addToPlaylist(paths)),
       item('download', 'Save as M3U playlist', () => exportM3U(`${a.artist ? a.artist + ' - ' : ''}${a.title}`, paths)),
-      item('edit', 'Edit tags in TagForge', () => openTagForge()),
+      item('edit', 'Edit tags in TagForge', () => openTagForge(paths)),
       item('trash', `Delete all ${paths.length} files…`, () => deleteFiles(paths))
     ], null, { small: true });
   }
@@ -874,6 +924,8 @@
     rebuildNow();
     drawTabs();
     await restoreQueue();
+    ready = true;
+    await checkHandback();
     const ok = await checkAccess();
     if (ok && settings.root) scan({ quiet: true });
     setInterval(() => { if (document.visibilityState === 'visible') Player.cmd('state').catch(() => {}); }, 1000);
@@ -899,6 +951,7 @@
     },
     // coming back to the app (e.g. from TagForge): pick up changed tags and artwork straight away
     async onResume() {
+      await checkHandback();
       const ok = await checkAccess();
       if (ok && settings.root && Date.now() - lastScan > 4000) scan({ quiet: true });
       Player.cmd('state').catch(() => {}); drainHistory();

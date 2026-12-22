@@ -114,10 +114,11 @@ class NativeBridge(private val act: MainActivity, private val web: WebView) {
         }
         "player" -> Engine.command(act, a)
         "openTagForge" -> {
-            var ok = false
-            Engine.onMain { ok = act.openTagForge() }
-            ok
+            val ar = a.optJSONArray("paths")
+            val paths = if (ar == null) emptyList() else (0 until ar.length()).map { ar.getString(it) }
+            Engine.onMain { act.openTagForge(paths) }
         }
+        "takeHandback" -> act.takeHandback() ?: JSONObject.NULL
         "readText" -> {
             val f = File(a.getString("path"))
             if (f.length() > 4_000_000) throw IOException("File too large")

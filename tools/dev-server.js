@@ -153,6 +153,7 @@ function player(a) {
   switch (a.cmd) {
     case 'setQueue': E.q = a.items; E.idx = a.index || 0; setPos(a.pos || 0); E.playing = a.play !== false; break;
     case 'insert': E.q.splice(a.at, 0, ...a.items); break;
+    case 'replace': a.items.forEach(x => { if (E.q[x.index] && E.q[x.index].id === x.was) E.q[x.index] = x.item; }); break;
     case 'replaceAfter': E.q = E.q.slice(0, E.idx + 1).concat(a.items); break;
     case 'remove': E.q.splice(a.index, 1); if (a.index < E.idx) E.idx--; break;
     case 'move': { const [x] = E.q.splice(a.from, 1); E.q.splice(a.to, 0, x); break; }
@@ -172,6 +173,7 @@ function player(a) {
   }
   return estate();
 }
+let pendingBack = null, lastTF = null;
 const methods = {
   hasAccess: () => true,
   requestAccess: () => true,
@@ -220,7 +222,10 @@ const methods = {
   openUrl: ({ url }) => { console.log('[openUrl]', url); return true; },
   purgeBackups: () => true,
   player,
-  openTagForge: () => false,
+  openTagForge: a => { lastTF = a.paths; console.log('OPEN_TF', JSON.stringify(a.paths)); return 'ok'; },
+  takeHandback: () => { const o = pendingBack; pendingBack = null; return o; },
+  _setHandback: a => { pendingBack = a; return true; },
+  _queue: () => E.q.map(x => x.id + ' | ' + x.title),
   readText: ({ path: p }) => fs.readFileSync(p, 'utf8'),
   writeText: ({ path: p, text }) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); return true; },
   output: () => ({ name: 'Test speaker', kind: 'Speaker' }),

@@ -85,6 +85,7 @@ class MainActivity : Activity() {
                 }
             }
         }
+        takeIntent(intent)
         web.loadUrl("https://$HOST/assets/www/index.html")
 
         // Connecting a controller starts the playback service, which owns the notification and lock-screen controls.
@@ -103,11 +104,37 @@ class MainActivity : Activity() {
         }
     }
 
-    fun openTagForge(): Boolean {
-        val i = packageManager.getLaunchIntentForPackage("com.manicdolphin.tagforge") ?: return false
-        startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        return true
+    /** Open TagForge on these files. "ok", "old" (TagForge too old to take files: just opened it) or "missing". */
+    fun openTagForge(paths: List<String>): String {
+        val launch = packageManager.getLaunchIntentForPackage(TF_PKG) ?: return "missing"
+        val edit = Intent(TF_ACTION).setPackage(TF_PKG)
+        if (paths.isNotEmpty() && packageManager.queryIntentActivities(edit, 0).isNotEmpty()) {
+            edit.putStringArrayListExtra("paths", ArrayList(paths))
+                .putExtra("returnTo", packageName)
+                .putExtra("returnLabel", "Archive Player")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(edit)
+            return "ok"
+        }
+        startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return if (paths.isEmpty()) "ok" else "old"
     }
+
+    // TagForge hands back what it changed (and renamed) when you tap Done
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeIntent(intent)
+    }
+
+    private fun takeIntent(i: Intent?) {
+        if (i == null || i.action != BACK_ACTION) return
+        fun arr(k: String) = org.json.JSONArray(i.getStringArrayListExtra(k) ?: arrayListOf<String>())
+        pendingBack = JSONObject().put("changed", arr("changed")).put("from", arr("from")).put("to", arr("to"))
+        i.action = null
+    }
+
+    fun takeHandback(): JSONObject? { val o = pendingBack; pendingBack = null; return o }
 
     fun requestAllFiles() {
         try {
@@ -151,5 +178,9 @@ class MainActivity : Activity() {
         const val HOST = "appassets.androidplatform.net"
         const val REQ_FILE = 42
         const val REQ_NOTIFY = 43
+        const val TF_PKG = "com.manicdolphin.tagforge"
+        const val TF_ACTION = "com.manicdolphin.tagforge.EDIT"
+        const val BACK_ACTION = "com.manicdolphin.archiveplayer.TAGS_EDITED"
+        @Volatile var pendingBack: JSONObject? = null
     }
 }
