@@ -146,10 +146,11 @@
     const f = {
       artist: (a, b) => coll.compare(a.artist.replace(/^the /i, ''), b.artist.replace(/^the /i, '')) || coll.compare(a.year || '9999', b.year || '9999') || coll.compare(a.title, b.title),
       title: (a, b) => coll.compare(a.title.replace(/^the /i, ''), b.title.replace(/^the /i, '')),
-      year: (a, b) => coll.compare(b.year || '0', a.year || '0') || coll.compare(a.title, b.title),
-      added: (a, b) => b.added - a.added
+      year: (a, b) => coll.compare(a.year || '0', b.year || '0') || coll.compare(a.title, b.title),
+      added: (a, b) => a.added - b.added
     }[by] || ((a, b) => 0);
-    S.albums.sort((a, b) => (a.isDir - b.isDir) || f(a, b));
+    const d = sortDesc('album', by) ? -1 : 1;
+    S.albums.sort((a, b) => (a.isDir - b.isDir) || d * f(a, b));
   }
 
   // ---------- stats & playlists ----------
@@ -171,7 +172,7 @@
       let done = false;
       const s = sheet('Add to playlist', [
         btn('New playlist…', () => { done = true; s.close(); res('new'); }, { icon: 'plus' }),
-        ...S.playlists.slice().sort((a, b) => coll.compare(a.name, b.name)).map(pl => h('button.menu-item', { type: 'button', onclick: () => { done = true; s.close(); res(pl); } }, icon('list'), h('span', null, pl.name, h('small', null, `${pl.items.length} tracks`))))
+        ...S.playlists.slice().sort((a, b) => (settings.playlistDesc ? -1 : 1) * coll.compare(a.name, b.name)).map(pl => h('button.menu-item', { type: 'button', onclick: () => { done = true; s.close(); res(pl); } }, icon('list'), h('span', null, pl.name, h('small', null, `${pl.items.length} tracks`))))
       ], null, { small: true, onClose: () => { if (!done) res(null); } });
     });
     if (!pick) return;
@@ -605,6 +606,18 @@
     if (k === 'num') return desc ? 'Highest first' : 'Lowest first';
     return desc ? 'Z → A' : 'A → Z';
   }
+  // newest / biggest first by default; text A→Z
+  const DESC_DEFAULT = { album: { year: true, added: true }, artist: { albums: true, tracks: true } };
+  function sortDesc(view, by) {
+    const v = settings[view + 'Desc'];
+    if (v != null) return v;
+    return !!((DESC_DEFAULT[view] || {})[by]);
+  }
+  function dirButton(view, by, kind, after) {
+    const desc = sortDesc(view, by);
+    return h('button.chip.dirbtn', { type: 'button', title: 'Reverse order', onclick: () => { settings[view + 'Desc'] = !desc; saveSettings(); after(); } },
+      icon(desc ? 'down' : 'up'), dirLabel([null, null, null, null, kind], desc));
+  }
   function chips(opts, value, on) {
     return h('div.chips', null, opts.map(([v, l]) => h('button.chip' + (v === value ? '.on' : ''), { type: 'button', onclick: () => on(v) }, l)));
   }
@@ -632,13 +645,18 @@
     if (!settings.root) { kids = [welcome()]; }
     else switch (v.name) {
       case 'albums': {
-        kids = [head('Albums', null, chips([['artist', 'Artist'], ['title', 'Title'], ['year', 'Year'], ['added', 'Recently added']], settings.albumSort, x => { settings.albumSort = x; saveSettings(); sortAlbums(); renderView(); }))];
+        kids = [head('Albums', null, h('div.sortrow', null, chips([['artist', 'Artist'], ['title', 'Title'], ['year', 'Year'], ['added', 'Date added']], settings.albumSort, x => { settings.albumSort = x; settings.albumDesc = null; saveSettings(); sortAlbums(); renderView(); }),
+          dirButton('album', settings.albumSort, { year: 'year', added: 'date' }[settings.albumSort] || 'text', () => { sortAlbums(); renderView(); })))];
         kids.push(S.albums.length ? albumsGrid(S.albums) : emptyMsg());
         break;
       }
       case 'artists': {
-        kids = [head('Artists', `${S.artists.length.toLocaleString()} album artists`)];
-        kids.push(vblock(S.artists.length, 64, i => { const a = S.artists[i]; return h('button.arow', { type: 'button', 'data-artist': a.name }, cover((a.albums.find(x => x.artE) || {}).artE, 'round', a.name[0]), h('div.tmeta', null, h('div.t1', null, a.name), h('div.t2', null, `${a.albums.length} album${a.albums.length > 1 ? 's' : ''} · ${a.count} tracks`))); }));
+        const by = settings.artistSort || 'name', d = sortDesc('artist', by) ? -1 : 1;
+        const key = { name: a => a.name.replace(/^the /i, ''), albums: a => a.albums.length, tracks: a => a.count }[by] || (a => a.name);
+        const arts = S.artists.slice().sort((a, b) => { const x = key(a), y = key(b); return d * (typeof x === 'number' ? x - y : coll.compare(x, y)) || coll.compare(a.name, b.name); });
+        kids = [head('Artists', `${S.artists.length.toLocaleString()} album artists`, h('div.sortrow', null, chips([['name', 'Name'], ['albums', 'Albums'], ['tracks', 'Tracks']], by, x => { settings.artistSort = x; settings.artistDesc = null; saveSettings(); renderView(); }),
+          dirButton('artist', by, by === 'name' ? 'text' : 'count', () => renderView())))];
+        kids.push(vblock(arts.length, 64, i => { const a = arts[i]; return h('button.arow', { type: 'button', 'data-artist': a.name }, cover((a.albums.find(x => x.artE) || {}).artE, 'round', a.name[0]), h('div.tmeta', null, h('div.t1', null, a.name), h('div.t2', null, `${a.albums.length} album${a.albums.length > 1 ? 's' : ''} · ${a.count} tracks`))); }));
         break;
       }
       case 'songs': {
@@ -752,8 +770,9 @@
     }
     here.sort(cmpTrack);
     S.view.list = here.map(e => e.p); S.view.kind = 'album';
-    const names = [...subs.keys()].sort((a, b) => coll.compare(a, b));
-    return [head(isRoot ? 'Folders' : Core.baseName(dir), isRoot ? dir : dir.replace(settings.root, '…')),
+    const fd = settings.folderDesc ? -1 : 1;
+    const names = [...subs.keys()].sort((a, b) => fd * coll.compare(a, b));
+    return [head(isRoot ? 'Folders' : Core.baseName(dir), isRoot ? dir : dir.replace(settings.root, '…'), names.length > 1 ? h('div.sortrow', null, dirButton('folder', 'name', 'text', () => renderView(true))) : null),
       h('div.flist', null, names.map(n => h('button.frow', { type: 'button', 'data-dir': pre + n }, icon('folder'), h('span.t1', null, n), h('span.t2', null, `${subs.get(n)}`)))),
       here.length ? h('div.actrow.pad', null, btn('Play folder', () => playList(S.view.list, 0, 'album'), { cls: 'small primary', icon: 'playf' })) : null,
       here.length ? h('div.tlist', null, here.map(e => trackRow(e))) : null];
@@ -764,10 +783,10 @@
     return [head('Playlists', null, h('div.actrow', null, btn('New playlist', async () => {
       const n = prompt('Playlist name'); if (!n || !n.trim()) return;
       await savePlaylist({ id: 'pl' + Date.now().toString(36), name: n.trim(), items: [], created: Date.now() }); renderView();
-    }, { cls: 'small', icon: 'plus' }))),
+    }, { cls: 'small', icon: 'plus' }), S.playlists.length > 1 ? dirButton('playlist', 'name', 'text', () => renderView()) : null)),
     h('div.plist', null,
       card('fav', 'Favourites', `${favN} tracks`, 'heart'),
-      ...S.playlists.slice().sort((a, b) => coll.compare(a.name, b.name)).map(pl => card('pl:' + pl.id, pl.name, `${pl.items.length} tracks`, 'list'))),
+      ...S.playlists.slice().sort((a, b) => (settings.playlistDesc ? -1 : 1) * coll.compare(a.name, b.name)).map(pl => card('pl:' + pl.id, pl.name, `${pl.items.length} tracks`, 'list'))),
     h('div.sect', null, 'Smart lists'),
     h('div.plist', null, SMART.map(x => card('smart:' + x.id, x.name, x.sub, 'star'))),
     S.m3u.length ? h('div.sect', null, `M3U playlists in your folder · ${S.m3u.length}`) : null,

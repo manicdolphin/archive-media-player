@@ -383,3 +383,4 @@ body.hasplayer:not(.wide) #toast { bottom: calc(var(--tabh) + var(--minih) + 16p
 .sortsel { width: auto; flex: 1; min-width: 160px; max-width: 280px; padding: 7px 30px 7px 10px; font-size: 14px; }
 .dirbtn { gap: 4px; }
 .dirbtn .ic { width: 15px; height: 15px; }
+.sortrow .chips { margin: 0; }
