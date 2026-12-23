@@ -93,7 +93,7 @@ object Engine {
             .setAlbumTitle(o.optString("album").ifEmpty { null })
             .setAlbumArtist(o.optString("albumArtist").ifEmpty { null })
             .build()
-        return MediaItem.Builder().setMediaId(id).setUri(Uri.fromFile(File(id))).setMediaMetadata(md).build()
+        return MediaItem.Builder().setMediaId(id).setUri(if (id.startsWith("content://")) Uri.parse(id) else Uri.fromFile(File(id))).setMediaMetadata(md).build()
     }
 
     private fun items(a: JSONArray): List<MediaItem> {

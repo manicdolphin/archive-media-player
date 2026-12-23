@@ -446,6 +446,32 @@
     } catch (e) { toast(e.message, 'err'); }
   }
   // back from TagForge: follow renames everywhere, then re-read just those files
+  // "Open with" from another app: play that track, then the rest of its folder
+  async function checkOpen() {
+    if (!ready) return false;
+    let o = null;
+    try { o = await Native.call('takeOpen'); } catch (e) { return false; }
+    if (!o) return false;
+    if (o.path) {
+      let paths = [];
+      try { paths = await Native.call('audioIn', { path: Core.dirName(o.path) }); } catch (e) { paths = [o.path]; }
+      if (!paths.includes(o.path)) paths.push(o.path);
+      paths.sort((a, b) => coll.compare(name(a), name(b)));
+      const missing = paths.filter(p => !S.by.has(p));
+      const inLib = settings.root && missing.filter(p => p.startsWith(settings.root + '/'));
+      if (inLib && inLib.length) await readMany(inLib, 'Reading', true);
+      for (const p of missing.filter(p => !S.by.has(p))) { try { S.by.set(p, Object.assign(await readEntry(p), { temp: true })); } catch (e) { /* plays without tags */ } }
+      // follow album order when the tracks carry numbers
+      const tn = p => { const e = S.by.get(p); return e && e.f ? [num(e.f.disc), num(e.f.track)] : [0, 0]; };
+      if (paths.every(p => tn(p)[1] > 0)) paths.sort((a, b) => (tn(a)[0] - tn(b)[0]) || (tn(a)[1] - tn(b)[1]) || coll.compare(name(a), name(b)));
+      await playList(paths, paths.indexOf(o.path), 'folder');
+    } else {
+      S.queue = [o.uri]; S.origQueue = null; S.queueKind = 'list';
+      try { await Player.cmd('setQueue', { items: [{ id: o.uri, title: Core.stripExt(o.name || 'Track'), artist: '', album: '', albumArtist: '', albumKey: '', gain: 0, dur: 0 }], index: 0, pos: 0, play: true }); } catch (e) { toast(e.message, 'err'); }
+    }
+    Now.open();
+    return true;
+  }
   let ready = false;
   async function checkHandback() {
     if (!ready) return false;
@@ -926,6 +952,7 @@
     await restoreQueue();
     ready = true;
     await checkHandback();
+    await checkOpen();
     const ok = await checkAccess();
     if (ok && settings.root) scan({ quiet: true });
     setInterval(() => { if (document.visibilityState === 'visible') Player.cmd('state').catch(() => {}); }, 1000);
@@ -952,6 +979,7 @@
     // coming back to the app (e.g. from TagForge): pick up changed tags and artwork straight away
     async onResume() {
       await checkHandback();
+      await checkOpen();
       const ok = await checkAccess();
       if (ok && settings.root && Date.now() - lastScan > 4000) scan({ quiet: true });
       Player.cmd('state').catch(() => {}); drainHistory();

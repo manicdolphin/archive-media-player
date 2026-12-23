@@ -9,6 +9,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
+import java.io.File
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -128,11 +129,37 @@ class MainActivity : Activity() {
     }
 
     private fun takeIntent(i: Intent?) {
+        if (i != null && i.action == Intent.ACTION_VIEW && i.data != null) { takeView(i); return }
         if (i == null || i.action != BACK_ACTION) return
         fun arr(k: String) = org.json.JSONArray(i.getStringArrayListExtra(k) ?: arrayListOf<String>())
         pendingBack = JSONObject().put("changed", arr("changed")).put("from", arr("from")).put("to", arr("to"))
         i.action = null
     }
+
+    /** "Open with" from another app: find the real file if we can (so the rest of its folder can play), else play what we were given. */
+    private fun takeView(i: Intent) {
+        val u = i.data ?: return
+        var path: String? = null
+        if (u.scheme == "file") path = u.path
+        else if (u.scheme == "content") {
+            val p = u.path ?: ""
+            val primary = android.os.Environment.getExternalStorageDirectory().absolutePath
+            val guesses = ArrayList<String>()
+            if (p.startsWith("/root/")) guesses.add(p.removePrefix("/root"))
+            val k = p.indexOf("/storage/"); if (k >= 0) guesses.add(p.substring(k))
+            for (pre in listOf("/external_files/", "/external/", "/external_storage_root/", "/primary/")) if (p.startsWith(pre)) guesses.add(primary + "/" + p.removePrefix(pre))
+            try { contentResolver.query(u, arrayOf("_data"), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0)?.let { guesses.add(0, it) } } } catch (e: Exception) { }
+            path = guesses.map { Uri.decode(it) }.firstOrNull { File(it).isFile && File(it).canRead() }
+        }
+        var name = ""
+        if (path == null) try {
+            contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) ?: "" }
+        } catch (e: Exception) { }
+        pendingOpen = JSONObject().put("path", path ?: JSONObject.NULL).put("uri", u.toString()).put("name", name)
+        i.data = null; i.action = null
+    }
+
+    fun takeOpen(): JSONObject? { val o = pendingOpen; pendingOpen = null; return o }
 
     fun takeHandback(): JSONObject? { val o = pendingBack; pendingBack = null; return o }
 
@@ -182,5 +209,6 @@ class MainActivity : Activity() {
         const val TF_ACTION = "com.manicdolphin.tagforge.EDIT"
         const val BACK_ACTION = "com.manicdolphin.archiveplayer.TAGS_EDITED"
         @Volatile var pendingBack: JSONObject? = null
+        @Volatile var pendingOpen: JSONObject? = null
     }
 }
