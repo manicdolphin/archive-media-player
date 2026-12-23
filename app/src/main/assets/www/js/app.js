@@ -77,12 +77,14 @@
   async function readMany(paths, label, silent) {
     const pr = silent ? { set() {}, done() {}, cancelled: false } : progress(label, paths.length);
     let done = 0, idx = 0, buf = [], last = performance.now();
+    const fresh = S.by.size === 0;   // first ever scan: use file dates rather than "now" for every track
     const worker = async () => {
       while (idx < paths.length && !pr.cancelled) {
         const p = paths[idx++];
         let e;
         try { e = await readEntry(p); }
         catch (err) { const o = S.by.get(p) || {}; e = { p, v: 2, size: o.size || 0, mtime: o.mtime || 0, f: o.f || {}, fmt: ext(p).toUpperCase(), err: String(err.message || err) }; }
+        { const o = S.by.get(p); e.added = (o && (o.added || o.mtime)) || (fresh ? e.mtime : Date.now()); }
         S.by.set(p, e); buf.push(e); done++;
         if (buf.length >= 250) { DB.putMany('files', buf); buf = []; }
         if (performance.now() - last > 600) { last = performance.now(); pr.set(done); rebuild(); }
@@ -573,6 +575,36 @@
       S.nav.length ? h('button.icon-btn.backbtn', { type: 'button', 'aria-label': 'Back', onclick: back }, icon('back')) : null,
       h('div.vtitle', null, h('h1', null, title), sub ? h('div.vsub', null, sub) : null), extra || null);
   }
+  // [id, label, key, newest/biggest first by default, kind of value for the A→Z label]
+  const lower = v => String(v || '').toLowerCase();
+  const SONG_SORTS = [
+    ['title', 'Title', e => e.f.title || name(e.p), false, 'text'],
+    ['file', 'File name', e => name(e.p), false, 'text'],
+    ['path', 'File address', e => e.p, false, 'text'],
+    ['folder', 'Folder name', e => Core.baseName(dirOf(e.p)), false, 'text'],
+    ['folderpath', 'Folder address', e => dirOf(e.p), false, 'text'],
+    ['album', 'Album', e => lower(e.f.album) + '\u0001' + String(num(e.f.disc)).padStart(3, '0') + String(num(e.f.track)).padStart(4, '0'), false, 'text'],
+    ['artist', 'Artist', e => e.f.artist || '', false, 'text'],
+    ['albumartist', 'Album artist', e => e.f.albumartist || e.f.artist || '', false, 'text'],
+    ['composer', 'Composer', e => e.f.composer || '', false, 'text'],
+    ['genre', 'Genre', e => e.f.genre || '', false, 'text'],
+    ['track', 'Track number', e => num(e.f.disc) * 10000 + num(e.f.track), false, 'num'],
+    ['duration', 'Duration', e => e.dur || 0, false, 'len'],
+    ['year', 'Year', e => parseInt(e.f.year, 10) || 0, false, 'year'],
+    ['modified', 'Date modified', e => e.mtime || 0, true, 'date'],
+    ['added', 'Date added to library', e => e.added || e.mtime || 0, true, 'date'],
+    ['lastplayed', 'Date last played', e => (S.stats.get(e.p) || {}).last || 0, true, 'date'],
+    ['plays', 'Play count', e => (S.stats.get(e.p) || {}).plays || 0, true, 'count']
+  ];
+  function dirLabel(pick, desc) {
+    const k = pick[4];
+    if (k === 'date') return desc ? 'Newest first' : 'Oldest first';
+    if (k === 'year') return desc ? 'Latest first' : 'Earliest first';
+    if (k === 'len') return desc ? 'Longest first' : 'Shortest first';
+    if (k === 'count') return desc ? 'Most first' : 'Least first';
+    if (k === 'num') return desc ? 'Highest first' : 'Lowest first';
+    return desc ? 'Z → A' : 'A → Z';
+  }
   function chips(opts, value, on) {
     return h('div.chips', null, opts.map(([v, l]) => h('button.chip' + (v === value ? '.on' : ''), { type: 'button', onclick: () => on(v) }, l)));
   }
@@ -610,10 +642,15 @@
         break;
       }
       case 'songs': {
-        const sorts = { title: (a, b) => coll.compare(a.f.title || name(a.p), b.f.title || name(b.p)), artist: (a, b) => coll.compare(a.f.artist || '', b.f.artist || '') || coll.compare(a.f.title || '', b.f.title || ''), added: (a, b) => b.mtime - a.mtime };
-        const list = S.files.slice().sort(sorts[settings.songSort] || sorts.title);
+        const pick = SONG_SORTS.find(x => x[0] === settings.songSort) || SONG_SORTS[0];
+        const desc = settings.songDesc != null ? settings.songDesc : pick[3];
+        const key = pick[2], byTitle = (a, b) => coll.compare(a.f.title || name(a.p), b.f.title || name(b.p));
+        const list = S.files.slice().sort((a, b) => { const x = key(a), y = key(b); const c = typeof x === 'number' ? x - y : coll.compare(x, y); return (desc ? -c : c) || byTitle(a, b); });
         v.list = list.map(e => e.p);
-        kids = [head('Songs', `${list.length.toLocaleString()} tracks`, h('div', null, chips([['title', 'Title'], ['artist', 'Artist'], ['added', 'Recently added']], settings.songSort, x => { settings.songSort = x; saveSettings(); renderView(); }),
+        const sel = h('select.sortsel', { onchange: e => { settings.songSort = e.target.value; settings.songDesc = null; saveSettings(); renderView(); } },
+          SONG_SORTS.map(([id, label]) => h('option', { value: id, selected: id === pick[0] }, label)));
+        const dirBtn = h('button.chip.dirbtn', { type: 'button', title: 'Reverse order', onclick: () => { settings.songDesc = !desc; saveSettings(); renderView(); } }, icon(desc ? 'down' : 'up'), dirLabel(pick, desc));
+        kids = [head('Songs', `${list.length.toLocaleString()} tracks`, h('div', null, h('div.sortrow', null, h('span.muted.small', null, 'Sort by'), sel, dirBtn),
           h('div.actrow', null, btn('Shuffle all', () => playList(v.list, Math.floor(Math.random() * v.list.length), 'list', { shuffle: true }), { icon: 'shuffle', cls: 'small' }))))];
         kids.push(songList(list));
         break;

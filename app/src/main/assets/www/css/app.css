@@ -378,3 +378,8 @@ body.mid #mini { left: 50%; transform: translateX(-50%); max-width: 720px; borde
 /* keep toasts clear of sheet buttons and the mini player */
 body:has(.sheet-wrap.open) #toast { bottom: 96px; }
 body.hasplayer:not(.wide) #toast { bottom: calc(var(--tabh) + var(--minih) + 16px); }
+
+.sortrow { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; flex-wrap: wrap; }
+.sortsel { width: auto; flex: 1; min-width: 160px; max-width: 280px; padding: 7px 30px 7px 10px; font-size: 14px; }
+.dirbtn { gap: 4px; }
+.dirbtn .ic { width: 15px; height: 15px; }
