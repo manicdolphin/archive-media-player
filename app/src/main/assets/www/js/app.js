@@ -984,9 +984,12 @@
     // phone: < 680 · unfolded upright: 680–1099 (full-width library + mini player) · wide: ≥ 1100 (side menu + now-playing panel)
     const layoutCls = () => { document.body.classList.toggle('wide', innerWidth >= 1100); document.body.classList.toggle('mid', innerWidth >= 680 && innerWidth < 1100); };
     layoutCls();
+    // the keyboard opening only changes the height: redrawing then would steal the cursor from the search box and make the keyboard bounce
+    let lastW = innerWidth;
     window.addEventListener('resize', () => {
+      const widthChanged = innerWidth !== lastW; lastW = innerWidth;
       layoutCls();
-      if (['albums', 'artist', 'search'].includes(S.view.name)) renderView(true); else redrawBlocks();
+      if (widthChanged && ['albums', 'artist', 'search'].includes(S.view.name)) renderView(true); else redrawBlocks();
       Now.layout();
     });
     $('#tabs').replaceChildren(...TABS.map(([id, l, ic]) => h('button.tabbtn', { type: 'button', 'data-tab': id, onclick: () => tab(id) }, icon(ic), h('span', null, l))));
